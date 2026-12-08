@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificação de localização – Cozinhas Solidárias</title>
+<style>
+  :root {
+    --azul: #1351b4;
+    --azul-escuro: #0c326f;
+    --verde: #168821;
+    --fundo-verde: #e3f5e1;
+    --amarelo: #b38c00;
+    --fundo-amarelo: #fff5c2;
+    --vermelho: #e52207;
+    --fundo-vermelho: #fde0db;
+    --cinza: #555;
+    --borda: #ccc;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: 17px;
+    line-height: 1.5;
+    color: #1b1b1b;
+    background: #f8f8f8;
+  }
+  header { background: var(--azul-escuro); color: #fff; padding: 16px; }
+  header h1 { font-size: 1.25rem; margin: 0; }
+  header p { margin: 4px 0 0; font-size: .9rem; opacity: .9; }
+  main { max-width: 640px; margin: 0 auto; padding: 12px; }
+  section {
+    background: #fff;
+    border: 1px solid var(--borda);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  h2 { font-size: 1.1rem; margin: 0 0 8px; color: var(--azul-escuro); }
+  .item {
+    border-left: 6px solid var(--borda);
+    background: #f4f4f4;
+    border-radius: 4px;
+    padding: 8px 12px;
+    margin: 10px 0;
+  }
+  .item.ok { border-color: var(--verde); background: var(--fundo-verde); }
+  .item.aviso { border-color: var(--amarelo); background: var(--fundo-amarelo); }
+  .item.erro { border-color: var(--vermelho); background: var(--fundo-vermelho); }
+  .item strong { display: block; }
+  .item p { margin: 6px 0 0; }
+  .item ol, .item ul, section > ol { margin: 6px 0 0; padding-left: 22px; }
+  li { margin-bottom: 4px; }
+  button, .botao {
+    display: block;
+    width: 100%;
+    padding: 14px;
+    margin: 10px 0;
+    font-size: 1rem;
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+    color: #fff;
+    background: var(--azul);
+    border: 0;
+    border-radius: 100px;
+    cursor: pointer;
+  }
+  .secundario { background: #fff; color: var(--azul); border: 2px solid var(--azul); }
+  button:disabled { opacity: .6; cursor: wait; }
+  label { display: block; font-weight: 600; margin-top: 12px; }
+  input, select {
+    width: 100%;
+    padding: 10px;
+    margin-top: 4px;
+    font-size: 1rem;
+    border: 1px solid #888;
+    border-radius: 6px;
+  }
+  textarea {
+    width: 100%;
+    min-height: 220px;
+    margin-top: 8px;
+    padding: 8px;
+    font-family: ui-monospace, monospace;
+    font-size: .85rem;
+  }
+  .nota { font-size: .85rem; color: var(--cinza); }
+  .oculto { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Verificação de localização</h1>
+  <p>Aplicativo das Cozinhas Solidárias</p>
+</header>
+
+<main>
+
+  <section id="secao-ambiente" aria-live="polite">
+    <h2>1. Verificação do navegador</h2>
+    <div id="ambiente"><div class="item"><strong>Verificando…</strong></div></div>
+  </section>
+
+  <section>
+    <h2>2. Teste de localização</h2>
+    <p>Toque no botão abaixo. Se o navegador perguntar se pode usar sua localização, toque em <b>Permitir</b>.</p>
+    <button id="botao-testar" type="button">Testar localização</button>
+    <div id="resultado" aria-live="polite"></div>
+  </section>
+
+  <section>
+    <h2>3. No aplicativo das Cozinhas Solidárias</h2>
+    <p>Esta página verifica o celular e o navegador. A permissão do aplicativo é separada e precisa ser conferida nele:</p>
+    <ol>
+      <li><b>Permita a localização no site do aplicativo.</b>
+        <div id="instrucao-site-app"></div>
+      </li>
+      <li>Na seção de localização do aplicativo, toque em <b>Recarregar Localização</b>. Abaixo do mapa aparece um link com a localização capturada. Abra o link e veja se o ponto é o mesmo do teste acima.</li>
+      <li>Faça um <b>registro de distribuição</b> para confirmar qual localização o aplicativo está gravando.</li>
+    </ol>
+    <a id="botao-app" class="botao secundario oculto" href="#" target="_blank" rel="noopener">Abrir o aplicativo</a>
+  </section>
+
+  <section>
+    <h2>4. Enviar informações ao apoio técnico</h2>
+    <p>Se o problema continuar, preencha os campos e envie o relatório. Esta página não grava nem envia nada sozinha; as informações só saem se você tocar em enviar.</p>
+
+    <label for="campo-email">E-mail usado no aplicativo</label>
+    <input id="campo-email" type="email" autocomplete="email" inputmode="email">
+
+    <label for="campo-conexao">Tipo de conexão</label>
+    <select id="campo-conexao">
+      <option value="">Selecione</option>
+      <option>Dados móveis</option>
+      <option>Wi-Fi ou internet fixa</option>
+      <option>Não sei</option>
+    </select>
+
+    <label for="campo-operadora">Operadora de internet</label>
+    <input id="campo-operadora" type="text" placeholder="Ex.: Vivo, Claro, TIM, Oi">
+
+    <label for="campo-coord-mapa">Coordenadas do app de mapas (opcional)</label>
+    <input id="campo-coord-mapa" type="text" inputmode="decimal" placeholder="Ex.: -15.793889, -47.882778">
+    <p class="nota">No Google Maps, toque e segure sobre o ponto azul: as coordenadas aparecem na barra de pesquisa.</p>
+
+    <label for="relatorio">Relatório</label>
+    <textarea id="relatorio" readonly></textarea>
+
+    <button id="botao-whatsapp" type="button">Enviar pelo WhatsApp</button>
+    <button id="botao-copiar" type="button" class="secundario">Copiar relatório</button>
+    <p id="aviso-copia" class="nota" aria-live="polite"></p>
+  </section>
+
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------------------------------------------------------------------
+  // Configuração
+  // ---------------------------------------------------------------------
+  var CONFIG = {
+    // WhatsApp do apoio técnico: só dígitos, com DDI e DDD (ex.: "5561999999999").
+    // Vazio: o WhatsApp abre para a pessoa escolher o contato.
+    whatsappSuporte: "",
+    // Endereço do aplicativo da Fundacentro. Vazio: o botão "Abrir o aplicativo" fica oculto.
+    urlAppFundacentro: "",
+    // Faixas de precisão, em metros.
+    precisaoBoa: 100,
+    precisaoAproximada: 1000,
+    // Tempo máximo de espera pela localização, em milissegundos.
+    tempoLimite: 20000
+  };
+
+  // ---------------------------------------------------------------------
+  // Estado
+  // ---------------------------------------------------------------------
+  var estado = {
+    ambiente: null,
+    dispositivo: { aparelho: "", sistema: "", navegador: "" },
+    permissao: "não verificada",
+    resultadoTeste: "não realizado",
+    posicao: null
+  };
+
+  var NOMES_PERMISSAO = {
+    granted: "concedida",
+    denied: "bloqueada",
+    prompt: "ainda não solicitada",
+    indisponivel: "não informada pelo navegador"
+  };
+
+  // ---------------------------------------------------------------------
+  // Utilitários
+  // ---------------------------------------------------------------------
+  function $(id) { return document.getElementById(id); }
+
+  function item(classe, titulo, html) {
+    return '<div class="item ' + classe + '"><strong>' + titulo + "</strong>" + (html || "") + "</div>";
+  }
+
+  function lista(passos, ordenada) {
+    var tag = ordenada === false ? "ul" : "ol";
+    return "<" + tag + ">" + passos.map(function (p) { return "<li>" + p + "</li>"; }).join("") + "</" + tag + ">";
+  }
+
+  // ---------------------------------------------------------------------
+  // Instruções por plataforma
+  // ---------------------------------------------------------------------
+  var INSTRUCOES = {
+    android: {
+      gps: lista([
+        "Deslize o dedo de cima para baixo na tela para abrir o painel rápido.",
+        "Toque em <b>Localização</b> até ficar ativada.",
+        "Se não encontrar, abra <b>Configurações</b> &gt; <b>Localização</b> e ative."
+      ]),
+      chromeSistema: lista([
+        "Na tela inicial, toque e segure o ícone do <b>Google Chrome</b>.",
+        "Toque em <b>Informações do app</b> (ícone “i”) &gt; <b>Permissões</b> &gt; <b>Local</b>.",
+        "Selecione <b>Permitir durante o uso do app</b>.",
+        "Deixe ativada a opção <b>Usar localização exata</b>."
+      ]),
+      localExato: lista([
+        "Na tela inicial, toque e segure o ícone do <b>Google Chrome</b>.",
+        "Toque em <b>Informações do app</b> &gt; <b>Permissões</b> &gt; <b>Local</b>.",
+        "Ative a opção <b>Usar localização exata</b>."
+      ]),
+      site: lista([
+        "Com o site aberto no Chrome, toque no ícone de cadeado (ou de ajustes) ao lado do endereço, na barra superior.",
+        "Toque em <b>Permissões</b> e ative a chave <b>Local</b>.",
+        "Se estiver bloqueada, toque em <b>Redefinir permissões</b> e recarregue a página."
+      ])
+    },
+    ios: {
+      gps: lista([
+        "Abra <b>Ajustes</b> &gt; <b>Privacidade e Segurança</b> &gt; <b>Serviços de Localização</b>.",
+        "Ative <b>Serviços de Localização</b>."
+      ]),
+      chromeSistema: lista([
+        "Abra <b>Ajustes</b> &gt; <b>Privacidade e Segurança</b> &gt; <b>Serviços de Localização</b>.",
+        "Confira se <b>Serviços de Localização</b> está ativado.",
+        "Na lista, toque em <b>Sites do Safari</b> (ou em <b>Chrome</b>, se usar o Chrome).",
+        "Escolha <b>Durante o Uso do App</b> e ative <b>Localização Precisa</b>."
+      ]),
+      localExato: lista([
+        "Abra <b>Ajustes</b> &gt; <b>Privacidade e Segurança</b> &gt; <b>Serviços de Localização</b>.",
+        "Toque em <b>Sites do Safari</b> (ou em <b>Chrome</b>).",
+        "Ative <b>Localização Precisa</b>."
+      ]),
+      site: lista([
+        "No Safari, toque em <b>aA</b> na barra de endereço &gt; <b>Ajustes do Site</b>.",
+        "Em <b>Localização</b>, escolha <b>Permitir</b>.",
+        "Recarregue a página."
+      ])
+    }
+  };
+  INSTRUCOES.outro = INSTRUCOES.android;
+
+  function instrucoes() { return INSTRUCOES[estado.ambiente.plataforma]; }
+
+  // ---------------------------------------------------------------------
+  // Detecção do ambiente
+  // ---------------------------------------------------------------------
+  function detectarAmbiente() {
+    var ua = navigator.userAgent;
+    var ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    var android = /Android/i.test(ua);
+    var embutido = null;
+
+    if (/WhatsApp/i.test(ua)) embutido = "WhatsApp";
+    else if (/Instagram/i.test(ua)) embutido = "Instagram";
+    else if (/FBAN|FBAV|FB_IAB/i.test(ua)) embutido = "Facebook";
+    else if (android && /; wv\)/.test(ua)) embutido = "outro aplicativo";
+    else if (ios && !/Safari\//.test(ua)) embutido = "outro aplicativo";
+
+    return {
+      ua: ua,
+      plataforma: android ? "android" : (ios ? "ios" : "outro"),
+      embutido: embutido
+    };
+  }
+
+  function coletarDispositivo(amb) {
+    var info = { aparelho: "", sistema: "", navegador: "" };
+    var ua = amb.ua;
+
+    function completarPeloUserAgent() {
+      var r;
+      if (!info.sistema) {
+        if ((r = ua.match(/Android ([\d.]+)/))) info.sistema = "Android " + r[1];
+        else if ((r = ua.match(/OS (\d+[_\d]*) like Mac OS X/))) info.sistema = "iOS " + r[1].replace(/_/g, ".");
+        else info.sistema = navigator.platform || "não identificado";
+      }
+      if (!info.navegador) {
+        var padroes = [
+          [/SamsungBrowser\/([\d.]+)/, "Samsung Internet"],
+          [/EdgA\/([\d.]+)/, "Microsoft Edge"],
+          [/EdgiOS\/([\d.]+)/, "Microsoft Edge"],
+          [/CriOS\/([\d.]+)/, "Google Chrome"],
+          [/FxiOS\/([\d.]+)/, "Firefox"],
+          [/Firefox\/([\d.]+)/, "Firefox"],
+          [/OPR\/([\d.]+)/, "Opera"],
+          [/Chrome\/([\d.]+)/, "Google Chrome"],
+          [/Version\/([\d.]+).*Safari/, "Safari"]
+        ];
+        for (var i = 0; i < padroes.length; i++) {
+          r = ua.match(padroes[i][0]);
+          if (r) { info.navegador = padroes[i][1] + " " + r[1]; break; }
+        }
+        if (!info.navegador) info.navegador = "não identificado";
+      }
+      if (!info.aparelho) {
+        if (amb.plataforma === "ios") {
+          info.aparelho = (/iPad/.test(ua) ? "iPad" : "iPhone") + " (o navegador não informa o modelo)";
+        } else {
+          r = ua.match(/Android [\d.]+; ([^;)]+)/);
+          var modelo = r ? r[1].replace(/\s*Build\/.*$/, "").trim() : "";
+          info.aparelho = modelo && modelo !== "K" ? modelo : "não identificado";
+        }
+      }
+      return info;
+    }
+
+    var uad = navigator.userAgentData;
+    if (!uad || !uad.getHighEntropyValues) return Promise.resolve(completarPeloUserAgent());
+
+    return uad.getHighEntropyValues(["model", "platformVersion", "fullVersionList"])
+      .then(function (v) {
+        if (v.model) info.aparelho = v.model;
+        if (v.platform && v.platformVersion) info.sistema = v.platform + " " + v.platformVersion;
+        var marcas = (v.fullVersionList || []).filter(function (m) {
+          return !/Not.?A.?Brand|Chromium/i.test(m.brand);
+        });
+        if (marcas.length) info.navegador = marcas[0].brand + " " + marcas[0].version;
+        return completarPeloUserAgent();
+      })
+      .catch(function () { return completarPeloUserAgent(); });
+  }
+
+  function consultarPermissao() {
+    if (!navigator.permissions || !navigator.permissions.query) return Promise.resolve("indisponivel");
+    return navigator.permissions.query({ name: "geolocation" })
+      .then(function (s) { return s.state; })
+      .catch(function () { return "indisponivel"; });
+  }
+
+  // ---------------------------------------------------------------------
+  // Etapa 1: verificação do navegador
+  // ---------------------------------------------------------------------
+  function verificarAmbiente() {
+    var amb = estado.ambiente;
+    var html = "";
+
+    if (!window.isSecureContext) {
+      html += item("erro", "A página não está em endereço seguro (https)",
+        "<p>O navegador só libera a localização em endereços que começam com <b>https://</b>. Abra a página pelo link oficial.</p>");
+    }
+
+    if (!("geolocation" in navigator)) {
+      html += item("erro", "Este navegador não oferece localização",
+        "<p>Abra a página no Google Chrome (Android) ou no Safari (iPhone).</p>");
+    }
+
+    if (amb.embutido) {
+      var corpo = "<p>A página está aberta dentro do " + amb.embutido +
+        ". Nesse modo a localização costuma falhar. Abra no navegador do celular.</p>";
+      if (amb.plataforma === "android") {
+        var intent = "intent://" + location.host + location.pathname + location.search +
+          "#Intent;scheme=https;package=com.android.chrome;end";
+        corpo += '<a class="botao" href="' + intent + '">Abrir no Chrome</a>';
+      } else if (amb.plataforma === "ios") {
+        corpo += "<p>Toque no ícone de compartilhar ou nos três pontos e escolha <b>Abrir no Safari</b>.</p>";
+      }
+      html += item("aviso", "Aberta dentro de outro aplicativo", corpo);
+    }
+
+    if (amb.plataforma === "outro") {
+      html += item("aviso", "Esta verificação foi feita para celulares",
+        "<p>No computador, a localização é estimada pela rede e costuma ser imprecisa.</p>");
+    }
+
+    return consultarPermissao().then(function (perm) {
+      estado.permissao = NOMES_PERMISSAO[perm];
+      if (perm === "granted") {
+        html += item("ok", "Permissão de localização: concedida nesta página");
+      } else if (perm === "denied") {
+        html += item("erro", "Permissão de localização: bloqueada nesta página", instrucoes().site);
+      } else if (perm === "prompt") {
+        html += item("", "Permissão de localização: ainda não solicitada",
+          "<p>O navegador vai perguntar no teste. Toque em <b>Permitir</b>.</p>");
+      } else {
+        html += item("", "Permissão de localização: o navegador não informa",
+          "<p>Faça o teste abaixo para conferir.</p>");
+      }
+
+      if (!html.match(/item (erro|aviso)/)) {
+        html = item("ok", "Navegador compatível") + html;
+      }
+      $("ambiente").innerHTML = html;
+    });
+  }
+
+  // ---------------------------------------------------------------------
+  // Etapa 2: teste de localização
+  // ---------------------------------------------------------------------
+  function testarLocalizacao() {
+    if (!("geolocation" in navigator)) return;
+    var botao = $("botao-testar");
+    botao.disabled = true;
+    botao.textContent = "Testando…";
+    $("resultado").innerHTML = item("", "Aguardando a localização",
+      "<p>Isso pode levar até " + Math.round(CONFIG.tempoLimite / 1000) + " segundos.</p>");
+
+    navigator.geolocation.getCurrentPosition(sucesso, falha, {
+      enableHighAccuracy: true,
+      timeout: CONFIG.tempoLimite,
+      maximumAge: 0
+    });
+
+    function concluir(html) {
+      $("resultado").innerHTML = html;
+      botao.disabled = false;
+      botao.textContent = "Testar novamente";
+      atualizarRelatorio();
+    }
+
+    function sucesso(pos) {
+      var lat = pos.coords.latitude;
+      var lon = pos.coords.longitude;
+      var precisao = Math.round(pos.coords.accuracy);
+      estado.posicao = { lat: lat.toFixed(6), lon: lon.toFixed(6), precisao: precisao };
+      estado.permissao = NOMES_PERMISSAO.granted;
+
+      var link = "https://www.google.com/maps/search/?api=1&query=" + estado.posicao.lat + "," + estado.posicao.lon;
+      var comparar = "<p>Coordenadas: " + estado.posicao.lat + ", " + estado.posicao.lon +
+        " (precisão de " + precisao + " m).</p>" +
+        "<p>Abra o link abaixo. O Google Maps marca o ponto capturado pelo navegador; o ponto azul é a posição calculada pelo próprio Maps. Se os dois estiverem próximos, a localização do celular está funcionando.</p>" +
+        '<a class="botao secundario" href="' + link + '" target="_blank" rel="noopener">Ver no Google Maps</a>';
+
+      var html;
+      if (precisao <= CONFIG.precisaoBoa) {
+        estado.resultadoTeste = "localização obtida, precisão boa (" + precisao + " m)";
+        html = item("ok", "Localização obtida com boa precisão", comparar);
+      } else if (precisao <= CONFIG.precisaoAproximada) {
+        estado.resultadoTeste = "localização obtida, precisão média (" + precisao + " m)";
+        html = item("aviso", "Localização obtida, mas com pouca precisão",
+          "<p>O GPS pode estar com sinal fraco. Vá para perto de uma janela ou para um local aberto e teste novamente.</p>" + comparar);
+      } else {
+        estado.resultadoTeste = "localização aproximada (" + precisao + " m) — provável localização exata desligada";
+        html = item("erro", "Localização aproximada",
+          "<p>A precisão está muito baixa. Provavelmente a opção de localização exata está desligada.</p>" +
+          instrucoes().localExato + comparar);
+      }
+      concluir(html);
+    }
+
+    function falha(erro) {
+      consultarPermissao().then(function (perm) {
+        estado.permissao = NOMES_PERMISSAO[perm];
+        var html;
+        if (erro.code === 1) {
+          if (perm === "denied") {
+            estado.resultadoTeste = "permissão negada no site";
+            html = item("erro", "A localização está bloqueada para este site",
+              "<p>Libere a permissão:</p>" + instrucoes().site);
+          } else if (perm === "prompt") {
+            estado.resultadoTeste = "pergunta de permissão fechada sem resposta ou bloqueio no sistema";
+            html = item("erro", "A localização não foi liberada",
+              "<p>Se apareceu a pergunta do navegador, toque em <b>Testar novamente</b> e escolha <b>Permitir</b>.</p>" +
+              "<p>Se a pergunta não apareceu, a permissão do navegador provavelmente está desligada nas configurações do celular:</p>" +
+              instrucoes().chromeSistema);
+          } else {
+            estado.resultadoTeste = "permissão negada no sistema (provável)";
+            html = item("erro", "O celular está impedindo o navegador de usar a localização",
+              "<p>Provavelmente a permissão do navegador está desligada nas configurações do celular:</p>" +
+              instrucoes().chromeSistema);
+          }
+        } else if (erro.code === 2) {
+          estado.resultadoTeste = "posição indisponível — provável GPS desligado";
+          html = item("erro", "Não foi possível obter a posição",
+            "<p>Provavelmente a localização (GPS) do celular está desligada:</p>" + instrucoes().gps);
+        } else if (erro.code === 3) {
+          estado.resultadoTeste = "tempo esgotado";
+          html = item("aviso", "A localização demorou demais",
+            lista([
+              "Confira se a localização (GPS) do celular está ligada.",
+              "Vá para perto de uma janela ou para um local aberto.",
+              "Toque em <b>Testar novamente</b>."
+            ], false));
+        } else {
+          estado.resultadoTeste = "erro desconhecido: " + (erro.message || erro.code);
+          html = item("erro", "Erro ao obter a localização", "<p>" + (erro.message || "") + "</p>");
+        }
+        concluir(html);
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Etapa 4: relatório
+  // ---------------------------------------------------------------------
+  function textoConexaoNavegador() {
+    var c = navigator.connection;
+    if (!c) return "não informada";
+    var partes = [];
+    if (c.type) partes.push(c.type);
+    if (c.effectiveType) partes.push("qualidade " + c.effectiveType);
+    return partes.length ? partes.join(", ") : "não informada";
+  }
+
+  function montarRelatorio() {
+    var d = estado.dispositivo;
+    var p = estado.posicao;
+    var linhas = [
+      "Verificação de localização – Cozinhas Solidárias",
+      "Data/hora (do celular): " + new Date().toLocaleString("pt-BR"),
+      "",
+      "E-mail: " + ($("campo-email").value.trim() || "não informado"),
+      "Conexão: " + ($("campo-conexao").value || "não informada"),
+      "Operadora: " + ($("campo-operadora").value.trim() || "não informada"),
+      "Rede segundo o navegador: " + textoConexaoNavegador(),
+      "",
+      "Aparelho: " + d.aparelho,
+      "Sistema: " + d.sistema,
+      "Navegador: " + d.navegador,
+      "Aberta dentro de outro app: " + (estado.ambiente.embutido || "não"),
+      "",
+      "Permissão nesta página: " + estado.permissao,
+      "Resultado do teste: " + estado.resultadoTeste,
+      "Coordenadas do navegador: " + (p ? p.lat + ", " + p.lon + " (precisão " + p.precisao + " m)" : "não obtidas"),
+      "Coordenadas do app de mapas: " + ($("campo-coord-mapa").value.trim() || "não informadas")
+    ];
+    return linhas.join("\n");
+  }
+
+  function atualizarRelatorio() {
+    $("relatorio").value = montarRelatorio();
+  }
+
+  function enviarWhatsApp() {
+    atualizarRelatorio();
+    var numero = CONFIG.whatsappSuporte.replace(/\D/g, "");
+    var url = "https://wa.me/" + numero + "?text=" + encodeURIComponent($("relatorio").value);
+    window.open(url, "_blank", "noopener");
+  }
+
+  function copiarRelatorio() {
+    atualizarRelatorio();
+    var texto = $("relatorio").value;
+    var aviso = $("aviso-copia");
+
+    function copiaAlternativa() {
+      var campo = $("relatorio");
+      campo.removeAttribute("readonly");
+      campo.select();
+      campo.setSelectionRange(0, texto.length);
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      campo.setAttribute("readonly", "");
+      aviso.textContent = ok ? "Relatório copiado." : "Não foi possível copiar. Selecione o texto e copie manualmente.";
+    }
+
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(texto)
+        .then(function () { aviso.textContent = "Relatório copiado."; })
+        .catch(copiaAlternativa);
+    } else {
+      copiaAlternativa();
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Inicialização
+  // ---------------------------------------------------------------------
+  function iniciar() {
+    estado.ambiente = detectarAmbiente();
+
+    $("instrucao-site-app").innerHTML = instrucoes().site;
+
+    if (CONFIG.urlAppFundacentro) {
+      var botaoApp = $("botao-app");
+      botaoApp.href = CONFIG.urlAppFundacentro;
+      botaoApp.classList.remove("oculto");
+    }
+
+    var c = navigator.connection;
+    if (c && c.type === "wifi") $("campo-conexao").value = "Wi-Fi ou internet fixa";
+    else if (c && c.type === "cellular") $("campo-conexao").value = "Dados móveis";
+
+    $("botao-testar").addEventListener("click", testarLocalizacao);
+    $("botao-whatsapp").addEventListener("click", enviarWhatsApp);
+    $("botao-copiar").addEventListener("click", copiarRelatorio);
+    ["campo-email", "campo-conexao", "campo-operadora", "campo-coord-mapa"].forEach(function (id) {
+      $(id).addEventListener("input", atualizarRelatorio);
+    });
+
+    atualizarRelatorio();
+    Promise.all([
+      verificarAmbiente(),
+      coletarDispositivo(estado.ambiente).then(function (info) { estado.dispositivo = info; })
+    ]).then(atualizarRelatorio);
+  }
+
+  iniciar();
+})();
+</script>
+</body>
+</html>

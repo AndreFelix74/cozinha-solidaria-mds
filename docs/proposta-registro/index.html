@@ -14,7 +14,7 @@
   Mudanças propostas (numeradas também nas notas amarelas da página):
    1. Cabeçalho compacto: logo, nome e menu. A faixa da Fundacentro vai para o rodapé.
    2. Faixa de situação da localização, fixa no topo, desde a abertura da página.
-   3. Ordem: cozinha → registro → foto → localização e envio. O mapa vai para o final.
+   3. Ordem: cozinha → registro → foto → conferência e envio. O mapa fica abaixo do botão "Enviar".
    4. Classificação da atividade como texto informativo, não com cara de botão.
    5. Rótulos fixos acima de cada campo (o placeholder some ao digitar).
    6. Depois da escolha, a foto substitui o seletor, com "Trocar" e "Remover".
@@ -22,6 +22,7 @@
    8. Mensagens na própria página, por tipo de erro, com "Tentar de novo" e "Como resolver" (sem alert()).
    9. Envio valida os campos primeiro e lista o que falta; a localização é verificada por último.
   10. Botão "Enviar" com texto escuro sobre laranja (contraste legível ao sol).
+  11. Resumo do registro acima do botão "Enviar", com o que falta em vermelho.
 -->
 <style>
   :root{
@@ -67,7 +68,7 @@
   .sec-foto > h2{background:var(--vermelho)} .sec-local > h2{background:#2f5f8a}
 
   /* ---------- 5. Campos com rótulo fixo ---------- */
-  .campo{margin:0 0 16px}
+  .campo{margin:0 0 16px;scroll-margin-top:70px}
   .campo > label,.campo > .rotulo{display:block;font-weight:600;font-size:15px;margin:0 0 6px}
   .campo .ajuda{font-size:13px;color:var(--suave);margin:4px 0 0}
   input[type=text],input[type=number],input[type=datetime-local],select,textarea{
@@ -134,6 +135,22 @@
   .mensagem .botao{font-size:15px;padding:8px 12px}
   .link-ajuda{font:inherit;font-size:15px;font-weight:700;color:var(--roxo);background:none;border:0;text-decoration:underline;cursor:pointer;padding:8px 4px}
 
+  /* ---------- 11. Resumo do registro ---------- */
+  .resumo{margin:16px 0 0;border:2px solid var(--borda);border-radius:12px;overflow:hidden}
+  .resumo h3{margin:0;padding:8px 12px;font-size:16px;background:#f6f1fa;color:var(--roxo)}
+  .resumo dl{margin:0;padding:4px 12px 8px}
+  .resumo .linha{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #f0e9e1;text-decoration:none;color:inherit}
+  .resumo .linha:last-child{border-bottom:0}
+  .resumo dt{color:var(--suave);font-size:14px;flex:none}
+  .resumo dd{margin:0;font-weight:600;font-size:15px;text-align:right}
+  .resumo dd a{color:inherit;text-decoration:none;display:inline-flex;gap:6px;align-items:baseline}
+  .resumo dd a::after{content:"›";color:var(--roxo);font-weight:700}
+  .resumo dd.falta a{color:var(--erro)}
+  .resumo dd.falta a::after{color:var(--erro)}
+
+  .detalhe-local{margin:22px 0 0;padding-top:16px;border-top:1px dashed var(--borda);scroll-margin-top:60px}
+  .detalhe-local h3{margin:0 0 10px;font-size:17px;color:#2f5f8a}
+
   /* ---------- 9 e 10. Envio ---------- */
   .resumo-erros{display:none}
   .resumo-erros.visivel{display:block}
@@ -193,14 +210,14 @@
   </header>
 
   <!-- MUDANÇA 2: situação da localização, fixa no topo. A captura começa ao abrir a página. -->
-  <a class="situacao s-obtendo" id="situacao" href="#sec-local" aria-live="polite">
+  <a class="situacao s-obtendo" id="situacao" href="#mapa-detalhe" aria-live="polite">
     <span class="ponto"></span><span id="situacao-texto">Obtendo sua localização…</span><span class="ver">ver no mapa</span>
   </a>
 
   <main>
     <div class="nota"><b>1</b> Cabeçalho mais baixo: libera espaço na primeira tela. A marca da Fundacentro continua no rodapé, junto com IF e MDS.</div>
     <div class="nota"><b>2</b> A localização começa a ser obtida ao abrir a página e a situação fica sempre visível no topo. Enquanto a pessoa preenche, o GPS tem tempo para responder.</div>
-    <div class="nota"><b>3</b> Nova ordem: cozinha, registro, foto e, por último, localização e envio. O mapa fica junto do botão "Enviar".</div>
+    <div class="nota"><b>3</b> Nova ordem: cozinha, registro, foto e conferência. Acima do botão "Enviar" fica só o que será enviado; o mapa vai para baixo do botão, como detalhe da localização.</div>
 
     <div class="formulario" id="formulario">
 
@@ -223,7 +240,7 @@
         <h2><span class="n">2</span>Faça seu registro</h2>
         <div class="nota"><b>5</b> Todo campo tem rótulo fixo acima. Hoje, o segundo campo não mostra o que é depois de preenchido. Atividade e refeição começam sem marcação, para evitar envio com a opção errada por descuido.</div>
 
-        <div class="campo">
+        <div class="campo" id="campo-data">
           <label for="data">Data e hora da atividade</label>
           <input type="datetime-local" id="data">
         </div>
@@ -265,7 +282,7 @@
           <p class="msg-campo">Informe a quantidade.</p>
         </div>
 
-        <div class="campo">
+        <div class="campo" id="campo-obs">
           <label for="obs">Observação <span style="font-weight:400;color:var(--suave)">(opcional)</span></label>
           <textarea id="obs" rows="2" placeholder="Ex.: prato principal do dia"></textarea>
         </div>
@@ -299,36 +316,15 @@
 
       <!-- Seção: localização e envio -->
       <section class="secao sec-local" id="sec-local">
-        <h2><span class="n">4</span>Localização e envio</h2>
-        <div class="nota"><b>7</b> O círculo mostra a margem de erro do GPS (<code>coords.accuracy</code>). A tela informa a precisão e a distância até a cozinha. O endereço não repete partes ("SQS 405 - SQS 405").</div>
-
-        <div class="mapa" id="mapa">
-          <svg viewBox="0 0 320 190" role="img" aria-label="Mapa ilustrativo com sua posição e a cozinha">
-            <rect width="320" height="190" fill="#eef0e6"/>
-            <path d="M-10 150 L330 40" stroke="#f3b28a" stroke-width="14"/>
-            <path d="M-10 70 L330 175" stroke="#fff" stroke-width="9"/>
-            <path d="M60 -10 L130 200 M190 -10 L250 200" stroke="#fff" stroke-width="6"/>
-            <path d="M0 20 L320 120" stroke="#fff" stroke-width="4"/>
-            <rect x="215" y="120" width="70" height="40" rx="8" fill="#cfe5c4"/>
-            <path d="M250 190 Q300 150 330 160 L330 190 Z" fill="#b8d7ea"/>
-            <g id="m-cozinha" transform="translate(150 82)">
-              <circle r="11" fill="var(--verde)"/><path d="M-6 3 L0 -4 L6 3 V7 H-6 Z" fill="#fff"/>
-            </g>
-            <circle id="m-precisao" cx="165" cy="98" r="18" fill="rgba(47,95,138,.18)" stroke="#2f5f8a" stroke-width="1.5"/>
-            <circle id="m-voce" cx="165" cy="98" r="7" fill="#2f78c4" stroke="#fff" stroke-width="3"/>
-          </svg>
-          <div class="sem-posicao" id="sem-posicao">Sem localização no momento</div>
-          <span class="legenda-mapa">mapa ilustrativo</span>
-        </div>
-
-        <ul class="dados-local" id="dados-local">
-          <li><span>Endereço aproximado</span><span id="d-endereco">—</span></li>
-          <li><span>Precisão do GPS</span><span id="d-precisao">—</span></li>
-          <li><span>Distância até a cozinha</span><span id="d-distancia">—</span></li>
-        </ul>
-
+        <h2><span class="n">4</span>Conferência e envio</h2>
         <div class="nota"><b>8</b> Mensagens na própria página, uma para cada tipo de erro, com ações. Substituem os <code>alert()</code>, que não aceitam link e somem ao tocar em OK.</div>
         <div id="msg-local" aria-live="assertive"></div>
+
+        <div class="nota"><b>11</b> Resumo do que será registrado, logo acima do botão. A usuária confere tudo sem rolar a página; cada linha é uma âncora para o campo correspondente, e o que falta aparece em vermelho.</div>
+        <div class="resumo" aria-live="polite">
+          <h3>Confira antes de enviar</h3>
+          <dl id="resumo"></dl>
+        </div>
 
         <div class="nota"><b>9</b> Ao tocar em "Enviar", os campos são conferidos primeiro e o que falta aparece numa lista com links. A localização é conferida por último, e só se reclama da distância quando há posição.</div>
         <div class="mensagem erro resumo-erros" id="resumo-erros" role="alert" tabindex="-1">
@@ -339,6 +335,36 @@
 
         <div class="nota"><b>10</b> Texto escuro sobre laranja: o branco sobre laranja de hoje fica difícil de ler ao sol.</div>
         <button type="button" class="botao-enviar" id="enviar">Enviar</button>
+        <!-- Mapa abaixo do botão: acima dele fica só o que será enviado -->
+        <div class="detalhe-local" id="mapa-detalhe">
+          <h3>Sua localização no mapa</h3>
+          <div class="nota"><b>7</b> O círculo mostra a margem de erro do GPS (<code>coords.accuracy</code>). A tela informa a precisão e a distância até a cozinha. O endereço não repete partes ("SQS 405 - SQS 405").</div>
+
+          <div class="mapa" id="mapa">
+            <svg viewBox="0 0 320 190" role="img" aria-label="Mapa ilustrativo com sua posição e a cozinha">
+              <rect width="320" height="190" fill="#eef0e6"/>
+              <path d="M-10 150 L330 40" stroke="#f3b28a" stroke-width="14"/>
+              <path d="M-10 70 L330 175" stroke="#fff" stroke-width="9"/>
+              <path d="M60 -10 L130 200 M190 -10 L250 200" stroke="#fff" stroke-width="6"/>
+              <path d="M0 20 L320 120" stroke="#fff" stroke-width="4"/>
+              <rect x="215" y="120" width="70" height="40" rx="8" fill="#cfe5c4"/>
+              <path d="M250 190 Q300 150 330 160 L330 190 Z" fill="#b8d7ea"/>
+              <g id="m-cozinha" transform="translate(150 82)">
+                <circle r="11" fill="var(--verde)"/><path d="M-6 3 L0 -4 L6 3 V7 H-6 Z" fill="#fff"/>
+              </g>
+              <circle id="m-precisao" cx="165" cy="98" r="18" fill="rgba(47,95,138,.18)" stroke="#2f5f8a" stroke-width="1.5"/>
+              <circle id="m-voce" cx="165" cy="98" r="7" fill="#2f78c4" stroke="#fff" stroke-width="3"/>
+            </svg>
+            <div class="sem-posicao" id="sem-posicao">Sem localização no momento</div>
+            <span class="legenda-mapa">mapa ilustrativo</span>
+          </div>
+
+          <ul class="dados-local" id="dados-local">
+            <li><span>Endereço aproximado</span><span id="d-endereco">—</span></li>
+            <li><span>Precisão do GPS</span><span id="d-precisao">—</span></li>
+            <li><span>Distância até a cozinha</span><span id="d-distancia">—</span></li>
+          </ul>
+        </div>
       </section>
     </div>
 
@@ -488,7 +514,7 @@
 
   /* ---------- Foto ---------- */
   const campoFoto = $('#campo-foto');
-  function mostrarFoto(url){ $('#foto-previa').src = url; campoFoto.classList.add('com-foto'); campoFoto.classList.remove('invalido'); }
+  function mostrarFoto(url){ $('#foto-previa').src = url; campoFoto.classList.add('com-foto'); campoFoto.classList.remove('invalido'); setTimeout(atualizarResumo,0); }
   function removerFoto(){ $('#foto-input').value=''; $('#foto-previa').removeAttribute('src'); campoFoto.classList.remove('com-foto'); }
   $('#foto-input').addEventListener('change', e => { const f = e.target.files[0]; if(f) mostrarFoto(URL.createObjectURL(f)); });
   $('#foto-remover').addEventListener('click', removerFoto);
@@ -548,16 +574,19 @@
       div.innerHTML = `<h3>${m.titulo}</h3><p>${m.texto}</p><div class="acoes">` +
         (m.tentar ? `<button type="button" class="botao cheio" data-acao="tentar">${m.rotuloTentar||'Tentar de novo'}</button>` : '') +
         (m.trocar ? `<button type="button" class="botao" data-acao="trocar">Trocar cozinha</button>` : '') +
+        (estados[nome].mapa ? `<button type="button" class="link-ajuda" data-acao="ver">Ver no mapa</button>` : '') +
         `<button type="button" class="link-ajuda" data-acao="ajuda" data-ajuda="${m.ajuda}">Como resolver</button></div>`;
       caixa.appendChild(div);
     }
     document.querySelectorAll('#sim-local .chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.estado === nome));
+    if(typeof atualizarResumo === 'function') atualizarResumo();
   }
   function obter(final){ clearTimeout(timer); setLocal('obtendo'); timer = setTimeout(() => setLocal(final || 'ok'), 2500); }
 
   $('#msg-local').addEventListener('click', e => {
     const b = e.target.closest('[data-acao]'); if(!b) return;
     if(b.dataset.acao === 'tentar') obter('ok');
+    if(b.dataset.acao === 'ver') $('#mapa-detalhe').scrollIntoView({behavior:'smooth'});
     if(b.dataset.acao === 'trocar') { $('#sec-cozinha').scrollIntoView(); $('#cozinha').focus(); }
     if(b.dataset.acao === 'ajuda') abrirAjuda(b.dataset.ajuda);
   });
@@ -583,6 +612,46 @@
     if(on) window.scrollTo(0,0);
     e.target.textContent = on ? 'Ocultar notas' : 'Mostrar notas';
   });
+
+  /* ---------- Resumo do registro (MUDANÇA 11) ---------- */
+  function atualizarResumo(){
+    const acao = escolhido('acao'), refeicao = escolhido('refeicao');
+    const coz = $('#cozinha').value ? $('#cozinha').selectedOptions[0].textContent : '';
+    const d = $('#data').value ? new Date($('#data').value) : null;
+    const quando = d ? d.toLocaleDateString('pt-BR') + ', ' + d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) : '';
+    const qtd = $('#quantidade').value;
+    const unid = $('#unidade').textContent;
+    let oQue = '';
+    if(acao && qtd) oQue = acao === 'Preparo' ? `${qtd.replace('.',',')} ${unid} de ${$('#item').value.toLowerCase()}` : `${qtd} ${unid}`;
+    const local = {ok:'Confirmada na cozinha', obtendo:'Obtendo…', fora:'Fora da cozinha', imprecisa:'Imprecisa',
+                   negada:'Bloqueada', indisponivel:'Indisponível', tempo:'Não obtida'}[estadoLocal];
+    const linhas = [
+      ['Cozinha', coz, '#campo-cozinha', 'Escolher'],
+      ['Data e hora', quando, '#campo-data', 'Informar'],
+      ['Atividade', [acao, refeicao].filter(Boolean).join(' · '), (acao && !refeicao) ? '#campo-refeicao' : '#campo-acao', 'Escolher'],
+      ['Quantidade', oQue, '#campo-quantidade', 'Informar'],
+      ['Observação', $('#obs').value.trim(), '#campo-obs', 'Opcional'],
+      ['Foto', campoFoto.classList.contains('com-foto') ? 'Anexada' : '', '#campo-foto', 'Adicionar'],
+      ['Localização', estadoLocal === 'ok' ? local : '', '#mapa-detalhe', local]
+    ];
+    $('#resumo').innerHTML = linhas
+      .filter(([rot, val]) => rot !== 'Observação' || val)   /* observação só aparece se preenchida */
+      .map(([rot, val, alvo, falta]) => {
+        const ok = val && !(rot === 'Atividade' && (!acao || !refeicao));
+        const valor = ok ? val : (rot === 'Atividade' && acao ? 'Escolher refeição' : falta);
+        return `<div class="linha"><dt>${rot}</dt><dd class="${ok ? '' : 'falta'}"><a href="${alvo}" data-ir="${alvo}" aria-label="${rot}: ${valor}. Ir para o campo">${valor}</a></dd></div>`;
+      }).join('');
+  }
+  /* Âncora do resumo: rola até o campo e põe o foco nele (teclado abre nos campos de texto). */
+  $('#resumo').addEventListener('click', e => {
+    const a = e.target.closest('[data-ir]'); if(!a) return;
+    e.preventDefault();
+    const alvo = $(a.dataset.ir);
+    alvo.scrollIntoView({behavior:'smooth', block:'start'});
+    const foco = alvo.querySelector('input:not([type=file]), select, textarea, .chip, .seletor-foto, .botao');
+    if(foco) setTimeout(() => foco.focus({preventScroll:true}), 400);
+  });
+  ['input','change','click'].forEach(ev => document.addEventListener(ev, () => setTimeout(atualizarResumo, 0)));
 
   /* ---------- Envio (MUDANÇA 9) ---------- */
   function limparErros(){
@@ -624,6 +693,7 @@
 
   /* Ao abrir a página, a captura já começa. */
   obter('ok');
+  atualizarResumo();
 })();
 </script>
 </body>

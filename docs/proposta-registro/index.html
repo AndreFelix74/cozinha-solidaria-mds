@@ -26,6 +26,10 @@
    9. Envio valida os campos primeiro e lista o que falta; a localização é verificada por último.
   10. Botão "Enviar" com texto escuro sobre laranja (contraste legível ao sol).
   11. Resumo do registro acima do botão "Enviar", com o que falta em vermelho.
+  13. Campos próprios de cada atividade (preparo, distribuição, recebimento PAA, risco, acidente), com o catálogo real.
+  14. Registros do dia por refeição, com o registro aberto num quadro.
+  15. Dependência preparo <-> distribuição por dia + refeição, com atalho para registrar o que falta.
+  16. Registros de teste salvos de verdade (neste navegador ou numa planilha, via Apps Script).
 -->
 <style>
   :root{
@@ -98,6 +102,46 @@
   /* ---------- 4. Classificação como informação ---------- */
   .classificacao{border-left:4px solid var(--roxo);background:#f6f1fa;padding:8px 12px;border-radius:0 8px 8px 0;font-size:15px}
   .classificacao b{color:var(--roxo)}
+
+  /* ---------- 13. Áreas por atividade ---------- */
+  .combo{position:relative}
+  .combo input{padding-right:40px}
+  .combo .limpar{position:absolute;right:6px;top:6px;width:32px;height:32px;border:0;border-radius:50%;background:#eee;color:var(--suave);font-size:18px;cursor:pointer}
+  .lista-opcoes{list-style:none;margin:6px 0 0;padding:4px;border:2px solid var(--borda);border-radius:10px;background:#fff;max-height:260px;overflow:auto;box-shadow:0 6px 18px rgba(0,0,0,.12)}
+  .lista-opcoes li{padding:11px 10px;border-radius:8px;cursor:pointer}
+  .lista-opcoes li:hover,.lista-opcoes li.ativo{background:#f1eaf7}
+  .lista-opcoes .vazio{color:var(--suave);cursor:default}
+  .contador{font-size:13px;color:var(--suave);margin:4px 0 0}
+  .opcoes-radio{display:flex;flex-direction:column;gap:8px}
+  .opcoes-radio label{display:flex;gap:10px;align-items:center;border:2px solid var(--borda);border-radius:10px;padding:10px 12px;cursor:pointer;font-weight:400}
+  .opcoes-radio input{width:20px;height:20px;accent-color:var(--roxo)}
+  .opcoes-radio label:has(input:checked){border-color:var(--roxo);background:#f6f1fa;font-weight:600}
+  .dica{font-size:14px;color:var(--suave);background:#f5f2ee;border-radius:8px;padding:8px 10px;margin:0 0 16px}
+
+  /* ---------- 14. Registros do dia ---------- */
+  .situacao-dia{border:2px solid var(--borda);border-radius:12px;margin:0 0 16px;overflow:hidden}
+  .situacao-dia h3{margin:0;padding:8px 12px;font-size:15px;background:#f6f1fa;color:var(--roxo)}
+  .situacao-dia ul{list-style:none;margin:0;padding:4px 12px 8px}
+  .situacao-dia li{padding:7px 0;border-bottom:1px solid #f0e9e1;font-size:15px}
+  .situacao-dia li:last-child{border-bottom:0}
+  .situacao-dia li b{display:block;margin-bottom:2px}
+  .situacao-dia .par{display:flex;flex-wrap:wrap;gap:4px 14px}
+  .situacao-dia .feito{color:var(--ok);font-weight:600}
+  .situacao-dia .pend{color:var(--aviso);font-weight:600}
+  .situacao-dia a{color:inherit}
+  .situacao-dia .vazio{margin:0;padding:10px 12px;color:var(--suave);font-size:15px}
+
+  /* ---------- 15. Dependência ---------- */
+  #dvDependencia .mensagem{margin:0 0 16px}
+  #dvDependencia a{color:inherit;font-weight:700}
+
+  /* Registro aberto */
+  .registro-foto{width:100%;max-height:45vh;object-fit:contain;background:#eee;border-radius:10px;display:block;margin:0 0 10px}
+  .registro-dados{margin:0}
+  .registro-dados div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #eee;font-size:15px}
+  .registro-dados dt{color:var(--suave)} .registro-dados dd{margin:0;font-weight:600;text-align:right}
+  .sucesso .proximo{margin:14px 0 6px}
+  .sucesso .acoes-sucesso{display:flex;flex-direction:column;gap:10px;max-width:320px;margin:0 auto}
 
   /* ---------- 6. Foto ---------- */
   .campo > label.seletor-foto,.seletor-foto{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:150px;
@@ -244,57 +288,28 @@
       <!-- Seção: registro -->
       <section class="secao sec-registro" id="sec-registro">
         <h2><span class="n">2</span>Faça seu registro</h2>
-        <div class="nota"><b>5</b> Todo campo tem rótulo fixo acima. Hoje, o segundo campo não mostra o que é depois de preenchido. Atividade e refeição começam sem marcação, para evitar envio com a opção errada por descuido.</div>
+        <div class="nota"><b>5</b> Todo campo tem rótulo fixo acima. Atividade e refeição começam sem marcação, para evitar envio com a opção errada por descuido.</div>
 
         <div class="campo" id="campo-data">
           <label for="data">Data e hora da atividade</label>
           <input type="datetime-local" id="data">
+          <p class="msg-campo">Informe a data e a hora.</p>
         </div>
+
+        <div class="nota"><b>14</b> Registros do dia escolhido, por refeição: mostra o que já foi feito e o que falta. "ver" abre o registro, com a foto.</div>
+        <div class="situacao-dia" id="dvSituacaoDia" aria-live="polite"></div>
 
         <div class="campo" id="campo-acao">
           <span class="rotulo" id="rot-acao">Atividade</span>
-          <div class="chips" role="group" aria-labelledby="rot-acao" data-grupo="acao">
-            <button type="button" class="chip" aria-pressed="false" data-valor="Preparo">Preparo</button>
-            <button type="button" class="chip" aria-pressed="false" data-valor="Distribuição">Distribuição</button>
-          </div>
+          <div class="chips" role="group" aria-labelledby="rot-acao" id="chips-atividade"></div>
           <p class="msg-campo">Escolha a atividade.</p>
         </div>
 
-        <div class="campo" id="campo-refeicao">
-          <span class="rotulo" id="rot-refeicao">Refeição</span>
-          <div class="chips" role="group" aria-labelledby="rot-refeicao" data-grupo="refeicao">
-            <button type="button" class="chip" aria-pressed="false" data-valor="Café da manhã">Café da manhã</button>
-            <button type="button" class="chip" aria-pressed="false" data-valor="Almoço">Almoço</button>
-            <button type="button" class="chip" aria-pressed="false" data-valor="Jantar">Jantar</button>
-          </div>
-          <p class="msg-campo">Escolha a refeição.</p>
-        </div>
-
-        <div class="campo" id="campo-item">
-          <label for="item">Alimento</label>
-          <select id="item">
-            <option>Acém bovino</option>
-            <option>Arroz</option>
-            <option>Feijão</option>
-          </select>
-        </div>
-
-        <div class="campo" id="campo-quantidade">
-          <label for="quantidade" id="rot-quantidade">Quantidade de acém bovino</label>
-          <div class="com-unidade">
-            <input type="number" id="quantidade" inputmode="decimal" min="0" step="0.1" placeholder="Ex.: 10">
-            <span id="unidade">kg</span>
-          </div>
-          <p class="msg-campo">Informe a quantidade.</p>
-        </div>
-
-        <div class="campo" id="campo-obs">
-          <label for="obs">Observação <span style="font-weight:400;color:var(--suave)">(opcional)</span></label>
-          <textarea id="obs" rows="2" placeholder="Ex.: prato principal do dia"></textarea>
-        </div>
+        <div class="nota"><b>13</b> Cada atividade tem os seus campos: o preparo pede prato, quantidade e cardápio; a distribuição pede refeições ofertadas e local. As listas vêm do catálogo real de frases do app (610 frases).</div>
+        <div id="area-registro"></div>
 
         <div class="nota"><b>4</b> A classificação é calculada pelo sistema e não tem ação. Hoje ela parece um botão roxo; aqui, é um texto informativo.</div>
-        <p class="classificacao" id="classificacao">Classificação: <b>Preparo de refeições</b></p>
+        <p class="classificacao pendente" id="classificacao">A classificação aparece depois que você completar a atividade.</p>
       </section>
 
       <!-- Seção: foto -->
@@ -366,9 +381,13 @@
 
     <section class="secao sucesso" id="sucesso" aria-live="polite">
       <div class="icone" aria-hidden="true">&#9989;</div>
-      <h2>Registro enviado</h2>
-      <p id="sucesso-texto">Preparo de refeições · Almoço · Cozinha de Teste</p>
-      <button type="button" class="botao cheio" id="novo">Fazer outro registro</button>
+      <h2>Registro salvo</h2>
+      <p id="sucesso-texto"></p>
+      <p id="sucesso-onde" class="ajuda"></p>
+      <div class="acoes-sucesso">
+        <div id="sucesso-proximo"></div>
+        <button type="button" class="botao" id="novo">Fazer outro registro</button>
+      </div>
     </section>
   </main>
 
@@ -378,7 +397,7 @@
 
   <!-- Faixa explicativa: só existe no protótipo -->
   <div class="intro">
-    <b>Protótipo de leiaute — versão A, com nova forma de seleção.</b> Compare com a <a href="../proposta-registro-menu-frases/" style="color:#fff7b3">versão B (menu de frases mantido)</a>. O GPS e o mapa são reais; nada é enviado. Todos os acessos usam a Cozinha de Teste do MDS. Toque em <b>Mostrar notas</b> para ver as explicações numeradas de cada mudança.
+    <b>Protótipo de leiaute — versão A, com nova forma de seleção.</b> Compare com a <a href="../proposta-registro-menu-frases/" style="color:#fff7b3">versão B (menu de frases mantido)</a>. O GPS, o mapa e o catálogo de frases são reais, e os registros de teste ficam salvos (neste navegador ou na planilha do protótipo). Nada vai para a Fundacentro. Todos os acessos usam a Cozinha de Teste do MDS. Toque em <b>Mostrar notas</b> para ver as explicações numeradas de cada mudança.
     Use o botão <b>Simular cenários</b> para ver os estados da localização e da foto.<br>
     <button type="button" id="alternar-notas">Mostrar notas</button>
   </div>
@@ -434,6 +453,15 @@
   </div>
 </div>
 
+<!-- Registro aberto a partir de "Registros do dia" ou da dependência -->
+<div class="folha" id="registro-folha" aria-hidden="true">
+  <div class="veu" data-fechar></div>
+  <div class="painel" role="dialog" aria-modal="true" aria-labelledby="registro-titulo">
+    <button type="button" class="botao fechar" data-fechar>Fechar</button>
+    <div id="registro-conteudo"></div>
+  </div>
+</div>
+
 <!-- Simulador: só existe no protótipo -->
 <button type="button" class="simulador-botao" id="abrir-simulador">Simular cenários</button>
 <div class="folha simulador" id="simulador" aria-hidden="true">
@@ -477,44 +505,946 @@
   const local = new Date(agora.getTime() - agora.getTimezoneOffset()*60000);
   $('#data').value = local.toISOString().slice(0,16);
 
-  /* ---------- Chips de escolha única ---------- */
-  document.querySelectorAll('.chips[data-grupo]').forEach(grupo => {
-    grupo.addEventListener('click', e => {
-      const chip = e.target.closest('.chip'); if(!chip) return;
-      grupo.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === chip));
-      grupo.closest('.campo').classList.remove('invalido');
-      atualizarClassificacao();
-    });
-  });
-  const escolhido = g => (document.querySelector(`[data-grupo="${g}"] [aria-pressed="true"]`)||{}).dataset?.valor || '';
+  /* ---------- Catálogo real de frases do app (MUDANÇA 13) ----------
+     Extraído em 18/12/2026 de fetch-all-frases.php e fetch_tokens_chip2.php: [id_tipo_acao, classe, tokens]. */
+  const CATALOGO = {
+  classes: {"1": "Preparo de refeições", "2": "Refeições distribuidas", "3": "Recebimento de ingredientes", "4": "Registro de risco", "5": "Registro de acidente"},
+  frases: [
+    [1921, 1, ["Preparo", "Café da Manhã", "Almôndega vegetal (Kg)"]],
+    [1922, 1, ["Preparo", "Café da Manhã", "Apresuntado (Kg)"]],
+    [1923, 1, ["Preparo", "Café da Manhã", "Atum (Kg)"]],
+    [1924, 1, ["Preparo", "Café da Manhã", "Arroz carreteiro (Kg)"]],
+    [1925, 1, ["Preparo", "Café da Manhã", "Arroz com frango (Kg)"]],
+    [1926, 1, ["Preparo", "Café da Manhã", "Arroz com pequi (Kg)"]],
+    [1927, 1, ["Preparo", "Café da Manhã", "Bacon (Kg)"]],
+    [1928, 1, ["Preparo", "Café da Manhã", "Baião de dois (Kg)"]],
+    [1929, 1, ["Preparo", "Café da Manhã", "Bobó (Kg)"]],
+    [1930, 1, ["Preparo", "Café da Manhã", "Buchada de bode (Kg)"]],
+    [1931, 1, ["Preparo", "Café da Manhã", "Bucho bovino (Kg)"]],
+    [1932, 1, ["Preparo", "Café da Manhã", "Caldo de feijão (Kg)"]],
+    [1933, 1, ["Preparo", "Café da Manhã", "Caldo de mocotó (Kg)"]],
+    [1934, 1, ["Preparo", "Café da Manhã", "Caldo verde (Kg)"]],
+    [1935, 1, ["Preparo", "Café da Manhã", "Canja de galinha (Kg)"]],
+    [1936, 1, ["Preparo", "Café da Manhã", "Carne de sol (Kg)"]],
+    [1937, 1, ["Preparo", "Café da Manhã", "Carne de sol com macaxeira (Kg)"]],
+    [1938, 1, ["Preparo", "Café da Manhã", "Carne de soja (Kg)"]],
+    [1939, 1, ["Preparo", "Café da Manhã", "Carne de pato (Kg)"]],
+    [1940, 1, ["Preparo", "Café da Manhã", "Carne desfiada bovina (Kg)"]],
+    [1941, 1, ["Preparo", "Café da Manhã", "Carne ensopada (Kg)"]],
+    [1942, 1, ["Preparo", "Café da Manhã", "Carne louca (Kg)"]],
+    [1943, 1, ["Preparo", "Café da Manhã", "Carne moída bovina (Kg)"]],
+    [1944, 1, ["Preparo", "Café da Manhã", "Carne seca (Kg)"]],
+    [1945, 1, ["Preparo", "Café da Manhã", "Carne suína (Kg)"]],
+    [1946, 1, ["Preparo", "Café da Manhã", "Charque de bode (Kg)"]],
+    [1947, 1, ["Preparo", "Café da Manhã", "Galinhada (Kg)"]],
+    [1948, 1, ["Preparo", "Café da Manhã", "Galeto (Kg)"]],
+    [1949, 1, ["Preparo", "Café da Manhã", "Hambúrguer (Kg)"]],
+    [1950, 1, ["Preparo", "Café da Manhã", "Hambúrguer vegetal (Kg)"]],
+    [1951, 1, ["Preparo", "Café da Manhã", "Isca bovina (Kg)"]],
+    [1952, 1, ["Preparo", "Café da Manhã", "Jabá (Kg)"]],
+    [1953, 1, ["Preparo", "Café da Manhã", "Linguiça calabresa (Kg)"]],
+    [1954, 1, ["Preparo", "Café da Manhã", "Linguiça de frango (Kg)"]],
+    [1955, 1, ["Preparo", "Café da Manhã", "Linguiça suína (Kg)"]],
+    [1956, 1, ["Preparo", "Café da Manhã", "Mortadela (Kg)"]],
+    [1957, 1, ["Preparo", "Café da Manhã", "Mortadela acebolada (Kg)"]],
+    [1958, 1, ["Preparo", "Café da Manhã", "Maniçoba (Kg)"]],
+    [1959, 1, ["Preparo", "Café da Manhã", "Maria Isabel (Kg)"]],
+    [1960, 1, ["Preparo", "Café da Manhã", "Mariscada (Kg)"]],
+    [1961, 1, ["Preparo", "Café da Manhã", "Miúdos bovinos (Kg)"]],
+    [1962, 1, ["Preparo", "Café da Manhã", "Miúdos de frango (Kg)"]],
+    [1963, 1, ["Preparo", "Café da Manhã", "Moela (Kg)"]],
+    [1964, 1, ["Preparo", "Café da Manhã", "Mocotó (Kg)"]],
+    [1965, 1, ["Preparo", "Café da Manhã", "Moqueca (Kg)"]],
+    [1966, 1, ["Preparo", "Café da Manhã", "Paçoca de carne seca (Kg)"]],
+    [1967, 1, ["Preparo", "Café da Manhã", "Panqueca vegetariana"]],
+    [1968, 1, ["Preparo", "Café da Manhã", "Paio (Kg)"]],
+    [1969, 1, ["Preparo", "Café da Manhã", "Presunto (Kg)"]],
+    [1970, 1, ["Preparo", "Café da Manhã", "Pirão com peixe (Kg)"]],
+    [1971, 1, ["Preparo", "Café da Manhã", "Proteína de soja (Kg)"]],
+    [1972, 1, ["Preparo", "Café da Manhã", "Quibe assado (Kg)"]],
+    [1973, 1, ["Preparo", "Café da Manhã", "Quibe vegetariano (Kg)"]],
+    [1974, 1, ["Preparo", "Café da Manhã", "Rabada (Kg)"]],
+    [1975, 1, ["Preparo", "Café da Manhã", "Rabada com pirão (Kg)"]],
+    [1976, 1, ["Preparo", "Café da Manhã", "Sardinha (Kg)"]],
+    [1977, 1, ["Preparo", "Café da Manhã", "Salsicha (Kg)"]],
+    [1978, 1, ["Preparo", "Café da Manhã", "Soja refogada (Kg)"]],
+    [1979, 1, ["Preparo", "Café da Manhã", "Tofu (Kg)"]],
+    [1980, 1, ["Preparo", "Café da Manhã", "Tacacá (Kg)"]],
+    [1981, 1, ["Preparo", "Café da Manhã", "Frango desfiado (Kg)"]],
+    [1982, 1, ["Preparo", "Café da Manhã", "Torta de frango (Kg)"]],
+    [1983, 1, ["Preparo", "Café da Manhã", "Torta de carne moída (Kg)"]],
+    [1984, 1, ["Preparo", "Café da Manhã", "Torta salgada de legumes (Kg)"]],
+    [1985, 1, ["Preparo", "Café da Manhã", "Vaca atolada (Kg)"]],
+    [1986, 1, ["Preparo", "Almoço", "Acém bovino (Kg)"]],
+    [1987, 1, ["Preparo", "Almoço", "Almôndega (Kg)"]],
+    [1988, 1, ["Preparo", "Almoço", "Almôndega vegetal (Kg)"]],
+    [1989, 1, ["Preparo", "Almoço", "Arroz carreteiro (Kg)"]],
+    [1990, 1, ["Preparo", "Almoço", "Arroz com frango (Kg)"]],
+    [1991, 1, ["Preparo", "Almoço", "Arroz com pequi (Kg)"]],
+    [1992, 1, ["Preparo", "Almoço", "Atum (Kg)"]],
+    [1993, 1, ["Preparo", "Almoço", "Bacon (Kg)"]],
+    [1994, 1, ["Preparo", "Almoço", "Bacalhau (Kg)"]],
+    [1995, 1, ["Preparo", "Almoço", "Baião de dois (Kg)"]],
+    [1996, 1, ["Preparo", "Almoço", "Barreado (Kg)"]],
+    [1997, 1, ["Preparo", "Almoço", "Berinjela recheada (Kg)"]],
+    [1998, 1, ["Preparo", "Almoço", "Bife à rolê (Kg)"]],
+    [1999, 1, ["Preparo", "Almoço", "Bife bovino (Kg)"]],
+    [2000, 1, ["Preparo", "Almoço", "Bisteca suína (Kg)"]],
+    [2001, 1, ["Preparo", "Almoço", "Bobó (Kg)"]],
+    [2002, 1, ["Preparo", "Almoço", "Buchada de bode (Kg)"]],
+    [2003, 1, ["Preparo", "Almoço", "Bucho bovino (Kg)"]],
+    [2004, 1, ["Preparo", "Almoço", "Caldeirada (Kg)"]],
+    [2005, 1, ["Preparo", "Almoço", "Caldo de feijão (Kg)"]],
+    [2006, 1, ["Preparo", "Almoço", "Caldo de mocotó (Kg)"]],
+    [2007, 1, ["Preparo", "Almoço", "Caldo verde (Kg)"]],
+    [2008, 1, ["Preparo", "Almoço", "Camarão (Kg)"]],
+    [2009, 1, ["Preparo", "Almoço", "Canja de galinha (Kg)"]],
+    [2010, 1, ["Preparo", "Almoço", "Caranguejo (Kg)"]],
+    [2011, 1, ["Preparo", "Almoço", "Carcaça de frango (Kg)"]],
+    [2012, 1, ["Preparo", "Almoço", "Charque de bode (Kg)"]],
+    [2013, 1, ["Preparo", "Almoço", "Carne bovina (Kg)"]],
+    [2014, 1, ["Preparo", "Almoço", "Carne caprina (Kg)"]],
+    [2015, 1, ["Preparo", "Almoço", "Carne com mandioca (Kg)"]],
+    [2016, 1, ["Preparo", "Almoço", "Carne de cabrito (Kg)"]],
+    [2017, 1, ["Preparo", "Almoço", "Carne de cordeiro (Kg)"]],
+    [2018, 1, ["Preparo", "Almoço", "Carneiro ensopado (Kg)"]],
+    [2019, 1, ["Preparo", "Almoço", "Carne de panela bovina (Kg)"]],
+    [2020, 1, ["Preparo", "Almoço", "Carne de sol (Kg)"]],
+    [2021, 1, ["Preparo", "Almoço", "Carne de sol com macaxeira (Kg)"]],
+    [2022, 1, ["Preparo", "Almoço", "Carne de soja (Kg)"]],
+    [2023, 1, ["Preparo", "Almoço", "Carne de pato (Kg)"]],
+    [2024, 1, ["Preparo", "Almoço", "Carne desfiada bovina (Kg)"]],
+    [2025, 1, ["Preparo", "Almoço", "Carne ensopada (Kg)"]],
+    [2026, 1, ["Preparo", "Almoço", "Carne louca (Kg)"]],
+    [2027, 1, ["Preparo", "Almoço", "Carne moída bovina (Kg)"]],
+    [2028, 1, ["Preparo", "Almoço", "Carne seca (Kg)"]],
+    [2029, 1, ["Preparo", "Almoço", "Carne suína (Kg)"]],
+    [2030, 1, ["Preparo", "Almoço", "Caruru (Kg)"]],
+    [2031, 1, ["Preparo", "Almoço", "Chambaril (Kg)"]],
+    [2032, 1, ["Preparo", "Almoço", "Charque (Kg)"]],
+    [2033, 1, ["Preparo", "Almoço", "Churrasco (Kg)"]],
+    [2034, 1, ["Preparo", "Almoço", "Coração bovino (Kg)"]],
+    [2035, 1, ["Preparo", "Almoço", "Codorna (Kg)"]],
+    [2036, 1, ["Preparo", "Almoço", "Coração de frango (Kg)"]],
+    [2037, 1, ["Preparo", "Almoço", "Costela bovina (Kg)"]],
+    [2038, 1, ["Preparo", "Almoço", "Costelinha suína (Kg)"]],
+    [2039, 1, ["Preparo", "Almoço", "Coxa de frango (Kg)"]],
+    [2040, 1, ["Preparo", "Almoço", "Dobradinha (Kg)"]],
+    [2041, 1, ["Preparo", "Almoço", "Entrevero (Kg)"]],
+    [2042, 1, ["Preparo", "Almoço", "Entrevero de pinhão (Kg)"]],
+    [2043, 1, ["Preparo", "Almoço", "Ervilha (Kg)"]],
+    [2044, 1, ["Preparo", "Almoço", "Escondidinho (Kg)"]],
+    [2045, 1, ["Preparo", "Almoço", "Escondidinho vegetariano (Kg)"]],
+    [2046, 1, ["Preparo", "Almoço", "Ensopado de bode (Kg)"]],
+    [2047, 1, ["Preparo", "Almoço", "Estrogonofe (Kg)"]],
+    [2048, 1, ["Preparo", "Almoço", "Estrogonofe de soja (Kg)"]],
+    [2049, 1, ["Preparo", "Almoço", "Feijão branco (Kg)"]],
+    [2050, 1, ["Preparo", "Almoço", "Feijão fradinho (Kg)"]],
+    [2051, 1, ["Preparo", "Almoço", "Feijão gordo (Kg)"]],
+    [2052, 1, ["Preparo", "Almoço", "Feijão tropeiro (Kg)"]],
+    [2053, 1, ["Preparo", "Almoço", "Feijoada (Kg)"]],
+    [2054, 1, ["Preparo", "Almoço", "Filé de frango (Kg)"]],
+    [2055, 1, ["Preparo", "Almoço", "Filé de peixe (Kg)"]],
+    [2056, 1, ["Preparo", "Almoço", "Frango assado (Kg)"]],
+    [2057, 1, ["Preparo", "Almoço", "Frango de cabidela (Kg)"]],
+    [2058, 1, ["Preparo", "Almoço", "Frango desfiado (Kg)"]],
+    [2059, 1, ["Preparo", "Almoço", "Frango ensopado (Kg)"]],
+    [2060, 1, ["Preparo", "Almoço", "Frango filé (Kg)"]],
+    [2061, 1, ["Preparo", "Almoço", "Frango guisado (Kg)"]],
+    [2062, 1, ["Preparo", "Almoço", "Frango inteiro (Kg)"]],
+    [2063, 1, ["Preparo", "Almoço", "Frango com legumes (Kg)"]],
+    [2064, 1, ["Preparo", "Almoço", "Frango com quiabo (Kg)"]],
+    [2065, 1, ["Preparo", "Almoço", "Frango xadrez (Kg)"]],
+    [2066, 1, ["Preparo", "Almoço", "Fricassê de frango (Kg)"]],
+    [2067, 1, ["Preparo", "Almoço", "Fígado bovino (Kg)"]],
+    [2068, 1, ["Preparo", "Almoço", "Galeto (Kg)"]],
+    [2069, 1, ["Preparo", "Almoço", "Galinha caipira (Kg)"]],
+    [2070, 1, ["Preparo", "Almoço", "Galinhada (Kg)"]],
+    [2071, 1, ["Preparo", "Almoço", "Goulash (Kg)"]],
+    [2072, 1, ["Preparo", "Almoço", "Grão-de-bico (Kg)"]],
+    [2073, 1, ["Preparo", "Almoço", "Hambúrguer (Kg)"]],
+    [2074, 1, ["Preparo", "Almoço", "Hambúrguer vegetal (Kg)"]],
+    [2075, 1, ["Preparo", "Almoço", "Isca bovina (Kg)"]],
+    [2076, 1, ["Preparo", "Almoço", "Jabá (Kg)"]],
+    [2077, 1, ["Preparo", "Almoço", "Legumes gratinados (Kg)"]],
+    [2078, 1, ["Preparo", "Almoço", "Lentilha (Kg)"]],
+    [2079, 1, ["Preparo", "Almoço", "Linguiça calabresa (Kg)"]],
+    [2080, 1, ["Preparo", "Almoço", "Linguiça de frango (Kg)"]],
+    [2081, 1, ["Preparo", "Almoço", "Linguiça suína (Kg)"]],
+    [2082, 1, ["Preparo", "Almoço", "Língua bovina (Kg)"]],
+    [2083, 1, ["Preparo", "Almoço", "Lombo suíno (Kg)"]],
+    [2084, 1, ["Preparo", "Almoço", "Lula assada (Kg)"]],
+    [2085, 1, ["Preparo", "Almoço", "Lula cozida (Kg)"]],
+    [2086, 1, ["Preparo", "Almoço", "Lula frita (Kg)"]],
+    [2087, 1, ["Preparo", "Almoço", "Macarronada com carne (Kg)"]],
+    [2088, 1, ["Preparo", "Almoço", "Macarronada com salsicha (Kg)"]],
+    [2089, 1, ["Preparo", "Almoço", "Maniçoba (Kg)"]],
+    [2090, 1, ["Preparo", "Almoço", "Maria Isabel (Kg)"]],
+    [2091, 1, ["Preparo", "Almoço", "Mariscada (Kg)"]],
+    [2092, 1, ["Preparo", "Almoço", "Miúdos bovinos (Kg)"]],
+    [2093, 1, ["Preparo", "Almoço", "Miúdos de frango (Kg)"]],
+    [2094, 1, ["Preparo", "Almoço", "Moela (Kg)"]],
+    [2095, 1, ["Preparo", "Almoço", "Moqueca (Kg)"]],
+    [2096, 1, ["Preparo", "Almoço", "Moqueca de banana-da-terra (Kg)"]],
+    [2097, 1, ["Preparo", "Almoço", "Moqueca vegetariana (Kg)"]],
+    [2098, 1, ["Preparo", "Almoço", "Mocotó (Kg)"]],
+    [2099, 1, ["Preparo", "Almoço", "Mortadela (Kg)"]],
+    [2100, 1, ["Preparo", "Almoço", "Mortadela acebolada (Kg)"]],
+    [2101, 1, ["Preparo", "Almoço", "Mojica de peixe (Kg)"]],
+    [2102, 1, ["Preparo", "Almoço", "Músculo bovino (Kg)"]],
+    [2103, 1, ["Preparo", "Almoço", "Nuggets (Kg)"]],
+    [2104, 1, ["Preparo", "Almoço", "Paio (Kg)"]],
+    [2105, 1, ["Preparo", "Almoço", "Pato assado (Kg)"]],
+    [2106, 1, ["Preparo", "Almoço", "Pato cozido (Kg)"]],
+    [2107, 1, ["Preparo", "Almoço", "Panqueca vegetariana (Kg)"]],
+    [2108, 1, ["Preparo", "Almoço", "Paçoca de carne seca (Kg)"]],
+    [2109, 1, ["Preparo", "Almoço", "Peito de frango (Kg)"]],
+    [2110, 1, ["Preparo", "Almoço", "Peixe (Kg)"]],
+    [2111, 1, ["Preparo", "Almoço", "Peixe ensopado (Kg)"]],
+    [2112, 1, ["Preparo", "Almoço", "Peixe frito (Kg)"]],
+    [2113, 1, ["Preparo", "Almoço", "Pernil suíno (Kg)"]],
+    [2114, 1, ["Preparo", "Almoço", "Peru (Kg)"]],
+    [2115, 1, ["Preparo", "Almoço", "Pé de frango (Kg)"]],
+    [2116, 1, ["Preparo", "Almoço", "Pé suíno (Kg)"]],
+    [2117, 1, ["Preparo", "Almoço", "Picadinho bovino (Kg)"]],
+    [2118, 1, ["Preparo", "Almoço", "Pintado (Kg)"]],
+    [2119, 1, ["Preparo", "Almoço", "Pirarucu (Kg)"]],
+    [2120, 1, ["Preparo", "Almoço", "Pirarucu de casaca (Kg)"]],
+    [2121, 1, ["Preparo", "Almoço", "Pirão com peixe (Kg)"]],
+    [2122, 1, ["Preparo", "Almoço", "Polenta com carne (Kg)"]],
+    [2123, 1, ["Preparo", "Almoço", "Polvo (Kg)"]],
+    [2124, 1, ["Preparo", "Almoço", "Posta de peixe (Kg)"]],
+    [2125, 1, ["Preparo", "Almoço", "Presunto (Kg)"]],
+    [2126, 1, ["Preparo", "Almoço", "Proteína de soja (Kg)"]],
+    [2127, 1, ["Preparo", "Almoço", "Quibe assado (Kg)"]],
+    [2128, 1, ["Preparo", "Almoço", "Quibe vegetariano (Kg)"]],
+    [2129, 1, ["Preparo", "Almoço", "Rabada (Kg)"]],
+    [2130, 1, ["Preparo", "Almoço", "Rabada com pirão (Kg)"]],
+    [2131, 1, ["Preparo", "Almoço", "Rim bovino (Kg)"]],
+    [2132, 1, ["Preparo", "Almoço", "Risoto de frango (Kg)"]],
+    [2133, 1, ["Preparo", "Almoço", "Sardinha (Kg)"]],
+    [2134, 1, ["Preparo", "Almoço", "Sarapatel (Kg)"]],
+    [2135, 1, ["Preparo", "Almoço", "Salsicha (Kg)"]],
+    [2136, 1, ["Preparo", "Almoço", "Soja com legumes (Kg)"]],
+    [2137, 1, ["Preparo", "Almoço", "Soja refogada (Kg)"]],
+    [2138, 1, ["Preparo", "Almoço", "Sopão de carne (Kg)"]],
+    [2139, 1, ["Preparo", "Almoço", "Sopa de legumes com carne (Kg)"]],
+    [2140, 1, ["Preparo", "Almoço", "Suã suína (Kg)"]],
+    [2141, 1, ["Preparo", "Almoço", "Tacacá (Kg)"]],
+    [2142, 1, ["Preparo", "Almoço", "Tambaqui (Kg)"]],
+    [2143, 1, ["Preparo", "Almoço", "Tender (Kg)"]],
+    [2144, 1, ["Preparo", "Almoço", "Tilápia (Kg)"]],
+    [2145, 1, ["Preparo", "Almoço", "Tofu (Kg)"]],
+    [2146, 1, ["Preparo", "Almoço", "Torta de carne moída (Kg)"]],
+    [2147, 1, ["Preparo", "Almoço", "Torta de frango (Kg)"]],
+    [2148, 1, ["Preparo", "Almoço", "Torta salgada de legumes (Kg)"]],
+    [2149, 1, ["Preparo", "Almoço", "Torresmo (Kg)"]],
+    [2150, 1, ["Preparo", "Almoço", "Tucunaré (Kg)"]],
+    [2151, 1, ["Preparo", "Almoço", "Tutu de feijão (Kg)"]],
+    [2152, 1, ["Preparo", "Almoço", "Vaca atolada (Kg)"]],
+    [2153, 1, ["Preparo", "Almoço", "Virado à paulista (Kg)"]],
+    [2154, 1, ["Preparo", "Almoço", "Xinxim de galinha (Kg)"]],
+    [2155, 1, ["Preparo", "Lanche", "Almôndega (Kg)"]],
+    [2156, 1, ["Preparo", "Lanche", "Almôndega vegetal (Kg)"]],
+    [2157, 1, ["Preparo", "Lanche", "Apresuntado (Kg)"]],
+    [2158, 1, ["Preparo", "Lanche", "Atum (Kg)"]],
+    [2159, 1, ["Preparo", "Lanche", "Carne de soja (Kg)"]],
+    [2160, 1, ["Preparo", "Lanche", "Carne desfiada bovina (Kg)"]],
+    [2161, 1, ["Preparo", "Lanche", "Carne louca (Kg)"]],
+    [2162, 1, ["Preparo", "Lanche", "Carne moída bovina (Kg)"]],
+    [2163, 1, ["Preparo", "Lanche", "Frango desfiado (Kg)"]],
+    [2164, 1, ["Preparo", "Lanche", "Hambúrguer (Kg)"]],
+    [2165, 1, ["Preparo", "Lanche", "Hambúrguer vegetal (Kg)"]],
+    [2166, 1, ["Preparo", "Lanche", "Isca bovina (Kg)"]],
+    [2167, 1, ["Preparo", "Lanche", "Linguiça calabresa (Kg)"]],
+    [2168, 1, ["Preparo", "Lanche", "Linguiça de frango (Kg)"]],
+    [2169, 1, ["Preparo", "Lanche", "Linguiça suína (Kg)"]],
+    [2170, 1, ["Preparo", "Lanche", "Mortadela (Kg)"]],
+    [2171, 1, ["Preparo", "Lanche", "Mortadela acebolada (Kg)"]],
+    [2172, 1, ["Preparo", "Lanche", "Presunto (Kg)"]],
+    [2173, 1, ["Preparo", "Lanche", "Proteína de soja (Kg)"]],
+    [2174, 1, ["Preparo", "Lanche", "Quibe assado (Kg)"]],
+    [2175, 1, ["Preparo", "Lanche", "Quibe vegetariano (Kg)"]],
+    [2176, 1, ["Preparo", "Lanche", "Sardinha (Kg)"]],
+    [2177, 1, ["Preparo", "Lanche", "Salsicha (Kg)"]],
+    [2178, 1, ["Preparo", "Lanche", "Soja refogada (Kg)"]],
+    [2179, 1, ["Preparo", "Lanche", "Tofu (Kg)"]],
+    [2180, 1, ["Preparo", "Lanche", "Torta de frango (Kg)"]],
+    [2181, 1, ["Preparo", "Lanche", "Torta de carne moída (Kg)"]],
+    [2182, 1, ["Preparo", "Lanche", "Torta salgada de legumes (Kg)"]],
+    [2183, 1, ["Preparo", "Jantar", "Acém bovino (Kg)"]],
+    [2184, 1, ["Preparo", "Jantar", "Almôndega (Kg)"]],
+    [2185, 1, ["Preparo", "Jantar", "Almôndega vegetal (Kg)"]],
+    [2186, 1, ["Preparo", "Jantar", "Apresuntado (Kg)"]],
+    [2187, 1, ["Preparo", "Jantar", "Arroz carreteiro (Kg)"]],
+    [2188, 1, ["Preparo", "Jantar", "Arroz com frango (Kg)"]],
+    [2189, 1, ["Preparo", "Jantar", "Arroz com pequi (Kg)"]],
+    [2190, 1, ["Preparo", "Jantar", "Atum (Kg)"]],
+    [2191, 1, ["Preparo", "Jantar", "Bacon (Kg)"]],
+    [2192, 1, ["Preparo", "Jantar", "Bacalhau (Kg)"]],
+    [2193, 1, ["Preparo", "Jantar", "Baião de dois (Kg)"]],
+    [2194, 1, ["Preparo", "Jantar", "Barreado (Kg)"]],
+    [2195, 1, ["Preparo", "Jantar", "Berinjela recheada (Kg)"]],
+    [2196, 1, ["Preparo", "Jantar", "Bife à rolê (Kg)"]],
+    [2197, 1, ["Preparo", "Jantar", "Bife bovino (Kg)"]],
+    [2198, 1, ["Preparo", "Jantar", "Bisteca suína (Kg)"]],
+    [2199, 1, ["Preparo", "Jantar", "Bobó (Kg)"]],
+    [2200, 1, ["Preparo", "Jantar", "Buchada de bode (Kg)"]],
+    [2201, 1, ["Preparo", "Jantar", "Bucho bovino (Kg)"]],
+    [2202, 1, ["Preparo", "Jantar", "Caldeirada (Kg)"]],
+    [2203, 1, ["Preparo", "Jantar", "Caldo de feijão (Kg)"]],
+    [2204, 1, ["Preparo", "Jantar", "Caldo de mocotó (Kg)"]],
+    [2205, 1, ["Preparo", "Jantar", "Caldo verde (Kg)"]],
+    [2206, 1, ["Preparo", "Jantar", "Camarão (Kg)"]],
+    [2207, 1, ["Preparo", "Jantar", "Canja de galinha (Kg)"]],
+    [2208, 1, ["Preparo", "Jantar", "Caranguejo (Kg)"]],
+    [2209, 1, ["Preparo", "Jantar", "Carcaça de frango (Kg)"]],
+    [2210, 1, ["Preparo", "Jantar", "Charque de bode (Kg)"]],
+    [2211, 1, ["Preparo", "Jantar", "Carne bovina (Kg)"]],
+    [2212, 1, ["Preparo", "Jantar", "Carne caprina (Kg)"]],
+    [2213, 1, ["Preparo", "Jantar", "Carne com mandioca (Kg)"]],
+    [2214, 1, ["Preparo", "Jantar", "Carne de cabrito (Kg)"]],
+    [2215, 1, ["Preparo", "Jantar", "Carne de cordeiro (Kg)"]],
+    [2216, 1, ["Preparo", "Jantar", "Carneiro ensopado (Kg)"]],
+    [2217, 1, ["Preparo", "Jantar", "Carne de panela bovina (Kg)"]],
+    [2218, 1, ["Preparo", "Jantar", "Carne de sol (Kg)"]],
+    [2219, 1, ["Preparo", "Jantar", "Carne de sol com macaxeira (Kg)"]],
+    [2220, 1, ["Preparo", "Jantar", "Carne de soja (Kg)"]],
+    [2221, 1, ["Preparo", "Jantar", "Carne de pato (Kg)"]],
+    [2222, 1, ["Preparo", "Jantar", "Carne desfiada bovina (Kg)"]],
+    [2223, 1, ["Preparo", "Jantar", "Carne ensopada (Kg)"]],
+    [2224, 1, ["Preparo", "Jantar", "Carne louca (Kg)"]],
+    [2225, 1, ["Preparo", "Jantar", "Carne moída bovina (Kg)"]],
+    [2226, 1, ["Preparo", "Jantar", "Carne seca (Kg)"]],
+    [2227, 1, ["Preparo", "Jantar", "Carne suína (Kg)"]],
+    [2228, 1, ["Preparo", "Jantar", "Caruru (Kg)"]],
+    [2229, 1, ["Preparo", "Jantar", "Chambaril (Kg)"]],
+    [2230, 1, ["Preparo", "Jantar", "Charque (Kg)"]],
+    [2231, 1, ["Preparo", "Jantar", "Churrasco (Kg)"]],
+    [2232, 1, ["Preparo", "Jantar", "Coração bovino (Kg)"]],
+    [2233, 1, ["Preparo", "Jantar", "Codorna (Kg)"]],
+    [2234, 1, ["Preparo", "Jantar", "Coração de frango (Kg)"]],
+    [2235, 1, ["Preparo", "Jantar", "Costela bovina (Kg)"]],
+    [2236, 1, ["Preparo", "Jantar", "Costelinha suína (Kg)"]],
+    [2237, 1, ["Preparo", "Jantar", "Coxa de frango (Kg)"]],
+    [2238, 1, ["Preparo", "Jantar", "Dobradinha (Kg)"]],
+    [2239, 1, ["Preparo", "Jantar", "Entrevero (Kg)"]],
+    [2240, 1, ["Preparo", "Jantar", "Entrevero de pinhão (Kg)"]],
+    [2241, 1, ["Preparo", "Jantar", "Ervilha (Kg)"]],
+    [2242, 1, ["Preparo", "Jantar", "Escondidinho (Kg)"]],
+    [2243, 1, ["Preparo", "Jantar", "Escondidinho vegetariano (Kg)"]],
+    [2244, 1, ["Preparo", "Jantar", "Ensopado de bode (Kg)"]],
+    [2245, 1, ["Preparo", "Jantar", "Estrogonofe (Kg)"]],
+    [2246, 1, ["Preparo", "Jantar", "Estrogonofe de soja (Kg)"]],
+    [2247, 1, ["Preparo", "Jantar", "Feijão branco (Kg)"]],
+    [2248, 1, ["Preparo", "Jantar", "Feijão fradinho (Kg)"]],
+    [2249, 1, ["Preparo", "Jantar", "Feijão gordo (Kg)"]],
+    [2250, 1, ["Preparo", "Jantar", "Feijão tropeiro (Kg)"]],
+    [2251, 1, ["Preparo", "Jantar", "Feijoada (Kg)"]],
+    [2252, 1, ["Preparo", "Jantar", "Filé de frango (Kg)"]],
+    [2253, 1, ["Preparo", "Jantar", "Filé de peixe (Kg)"]],
+    [2254, 1, ["Preparo", "Jantar", "Frango assado (Kg)"]],
+    [2255, 1, ["Preparo", "Jantar", "Frango de cabidela (Kg)"]],
+    [2256, 1, ["Preparo", "Jantar", "Frango desfiado (Kg)"]],
+    [2257, 1, ["Preparo", "Jantar", "Frango ensopado (Kg)"]],
+    [2258, 1, ["Preparo", "Jantar", "Frango filé (Kg)"]],
+    [2259, 1, ["Preparo", "Jantar", "Frango guisado (Kg)"]],
+    [2260, 1, ["Preparo", "Jantar", "Frango inteiro (Kg)"]],
+    [2261, 1, ["Preparo", "Jantar", "Frango com legumes (Kg)"]],
+    [2262, 1, ["Preparo", "Jantar", "Frango com quiabo (Kg)"]],
+    [2263, 1, ["Preparo", "Jantar", "Frango xadrez (Kg)"]],
+    [2264, 1, ["Preparo", "Jantar", "Fricassê de frango (Kg)"]],
+    [2265, 1, ["Preparo", "Jantar", "Fígado bovino (Kg)"]],
+    [2266, 1, ["Preparo", "Jantar", "Galeto (Kg)"]],
+    [2267, 1, ["Preparo", "Jantar", "Galinha caipira (Kg)"]],
+    [2268, 1, ["Preparo", "Jantar", "Galinhada (Kg)"]],
+    [2269, 1, ["Preparo", "Jantar", "Goulash (Kg)"]],
+    [2270, 1, ["Preparo", "Jantar", "Grão-de-bico (Kg)"]],
+    [2271, 1, ["Preparo", "Jantar", "Hambúrguer (Kg)"]],
+    [2272, 1, ["Preparo", "Jantar", "Hambúrguer vegetal (Kg)"]],
+    [2273, 1, ["Preparo", "Jantar", "Isca bovina (Kg)"]],
+    [2274, 1, ["Preparo", "Jantar", "Jabá (Kg)"]],
+    [2275, 1, ["Preparo", "Jantar", "Legumes gratinados (Kg)"]],
+    [2276, 1, ["Preparo", "Jantar", "Lentilha (Kg)"]],
+    [2277, 1, ["Preparo", "Jantar", "Linguiça calabresa (Kg)"]],
+    [2278, 1, ["Preparo", "Jantar", "Linguiça de frango (Kg)"]],
+    [2279, 1, ["Preparo", "Jantar", "Linguiça suína (Kg)"]],
+    [2280, 1, ["Preparo", "Jantar", "Língua bovina (Kg)"]],
+    [2281, 1, ["Preparo", "Jantar", "Lombo suíno (Kg)"]],
+    [2282, 1, ["Preparo", "Jantar", "Lula assada (Kg)"]],
+    [2283, 1, ["Preparo", "Jantar", "Lula cozida (Kg)"]],
+    [2284, 1, ["Preparo", "Jantar", "Lula frita (Kg)"]],
+    [2285, 1, ["Preparo", "Jantar", "Macarronada com carne (Kg)"]],
+    [2286, 1, ["Preparo", "Jantar", "Macarronada com salsicha (Kg)"]],
+    [2287, 1, ["Preparo", "Jantar", "Maniçoba (Kg)"]],
+    [2288, 1, ["Preparo", "Jantar", "Maria Isabel (Kg)"]],
+    [2289, 1, ["Preparo", "Jantar", "Mariscada (Kg)"]],
+    [2290, 1, ["Preparo", "Jantar", "Miúdos bovinos (Kg)"]],
+    [2291, 1, ["Preparo", "Jantar", "Miúdos de frango (Kg)"]],
+    [2292, 1, ["Preparo", "Jantar", "Moela (Kg)"]],
+    [2293, 1, ["Preparo", "Jantar", "Moqueca (Kg)"]],
+    [2294, 1, ["Preparo", "Jantar", "Moqueca de banana-da-terra (Kg)"]],
+    [2295, 1, ["Preparo", "Jantar", "Moqueca vegetariana (Kg)"]],
+    [2296, 1, ["Preparo", "Jantar", "Mocotó (Kg)"]],
+    [2297, 1, ["Preparo", "Jantar", "Mortadela (Kg)"]],
+    [2298, 1, ["Preparo", "Jantar", "Mortadela acebolada (Kg)"]],
+    [2299, 1, ["Preparo", "Jantar", "Mojica de peixe (Kg)"]],
+    [2300, 1, ["Preparo", "Jantar", "Músculo bovino (Kg)"]],
+    [2301, 1, ["Preparo", "Jantar", "Nuggets (Kg)"]],
+    [2302, 1, ["Preparo", "Jantar", "Paio (Kg)"]],
+    [2303, 1, ["Preparo", "Jantar", "Pato assado (Kg)"]],
+    [2304, 1, ["Preparo", "Jantar", "Pato cozido (Kg)"]],
+    [2305, 1, ["Preparo", "Jantar", "Panqueca vegetariana (Kg)"]],
+    [2306, 1, ["Preparo", "Jantar", "Paçoca de carne seca (Kg)"]],
+    [2307, 1, ["Preparo", "Jantar", "Peito de frango (Kg)"]],
+    [2308, 1, ["Preparo", "Jantar", "Peixe (Kg)"]],
+    [2309, 1, ["Preparo", "Jantar", "Peixe ensopado (Kg)"]],
+    [2310, 1, ["Preparo", "Jantar", "Peixe frito (Kg)"]],
+    [2311, 1, ["Preparo", "Jantar", "Pernil suíno (Kg)"]],
+    [2312, 1, ["Preparo", "Jantar", "Peru (Kg)"]],
+    [2313, 1, ["Preparo", "Jantar", "Pé de frango (Kg)"]],
+    [2314, 1, ["Preparo", "Jantar", "Pé suíno (Kg)"]],
+    [2315, 1, ["Preparo", "Jantar", "Picadinho bovino (Kg)"]],
+    [2316, 1, ["Preparo", "Jantar", "Pintado (Kg)"]],
+    [2317, 1, ["Preparo", "Jantar", "Pirarucu (Kg)"]],
+    [2318, 1, ["Preparo", "Jantar", "Pirarucu de casaca (Kg)"]],
+    [2319, 1, ["Preparo", "Jantar", "Pirão com peixe (Kg)"]],
+    [2320, 1, ["Preparo", "Jantar", "Polenta com carne (Kg)"]],
+    [2321, 1, ["Preparo", "Jantar", "Polvo (Kg)"]],
+    [2322, 1, ["Preparo", "Jantar", "Posta de peixe (Kg)"]],
+    [2323, 1, ["Preparo", "Jantar", "Presunto (Kg)"]],
+    [2324, 1, ["Preparo", "Jantar", "Proteína de soja (Kg)"]],
+    [2325, 1, ["Preparo", "Jantar", "Quibe assado (Kg)"]],
+    [2326, 1, ["Preparo", "Jantar", "Quibe vegetariano (Kg)"]],
+    [2327, 1, ["Preparo", "Jantar", "Rabada (Kg)"]],
+    [2328, 1, ["Preparo", "Jantar", "Rabada com pirão (Kg)"]],
+    [2329, 1, ["Preparo", "Jantar", "Rim bovino (Kg)"]],
+    [2330, 1, ["Preparo", "Jantar", "Risoto de frango (Kg)"]],
+    [2331, 1, ["Preparo", "Jantar", "Sardinha (Kg)"]],
+    [2332, 1, ["Preparo", "Jantar", "Sarapatel (Kg)"]],
+    [2333, 1, ["Preparo", "Jantar", "Salsicha (Kg)"]],
+    [2334, 1, ["Preparo", "Jantar", "Soja com legumes (Kg)"]],
+    [2335, 1, ["Preparo", "Jantar", "Soja refogada (Kg)"]],
+    [2336, 1, ["Preparo", "Jantar", "Sopão de carne (Kg)"]],
+    [2337, 1, ["Preparo", "Jantar", "Sopa de legumes com carne (Kg)"]],
+    [2338, 1, ["Preparo", "Jantar", "Suã suína (Kg)"]],
+    [2339, 1, ["Preparo", "Jantar", "Tacacá (Kg)"]],
+    [2340, 1, ["Preparo", "Jantar", "Tambaqui (Kg)"]],
+    [2341, 1, ["Preparo", "Jantar", "Tender (Kg)"]],
+    [2342, 1, ["Preparo", "Jantar", "Tilápia (Kg)"]],
+    [2343, 1, ["Preparo", "Jantar", "Tofu (Kg)"]],
+    [2344, 1, ["Preparo", "Jantar", "Torta de carne moída (Kg)"]],
+    [2345, 1, ["Preparo", "Jantar", "Torta de frango (Kg)"]],
+    [2346, 1, ["Preparo", "Jantar", "Torta salgada de legumes (Kg)"]],
+    [2347, 1, ["Preparo", "Jantar", "Torresmo (Kg)"]],
+    [2348, 1, ["Preparo", "Jantar", "Tucunaré (Kg)"]],
+    [2349, 1, ["Preparo", "Jantar", "Tutu de feijão (Kg)"]],
+    [2350, 1, ["Preparo", "Jantar", "Vaca atolada (Kg)"]],
+    [2351, 1, ["Preparo", "Jantar", "Virado à paulista (Kg)"]],
+    [2352, 1, ["Preparo", "Jantar", "Xinxim de galinha (Kg)"]],
+    [2353, 1, ["Preparo", "Ceia", "Almôndega (Kg)"]],
+    [2354, 1, ["Preparo", "Ceia", "Almôndega vegetal (Kg)"]],
+    [2355, 1, ["Preparo", "Ceia", "Apresuntado (Kg)"]],
+    [2356, 1, ["Preparo", "Ceia", "Atum (Kg)"]],
+    [2357, 1, ["Preparo", "Ceia", "Arroz carreteiro (Kg)"]],
+    [2358, 1, ["Preparo", "Ceia", "Arroz com frango (Kg)"]],
+    [2359, 1, ["Preparo", "Ceia", "Arroz com pequi (Kg)"]],
+    [2360, 1, ["Preparo", "Ceia", "Bacon (Kg)"]],
+    [2361, 1, ["Preparo", "Ceia", "Baião de dois (Kg)"]],
+    [2362, 1, ["Preparo", "Ceia", "Bobó (Kg)"]],
+    [2363, 1, ["Preparo", "Ceia", "Buchada de bode (Kg)"]],
+    [2364, 1, ["Preparo", "Ceia", "Bucho bovino (Kg)"]],
+    [2365, 1, ["Preparo", "Ceia", "Caldo de feijão (Kg)"]],
+    [2366, 1, ["Preparo", "Ceia", "Caldo de mocotó (Kg)"]],
+    [2367, 1, ["Preparo", "Ceia", "Caldo verde (Kg)"]],
+    [2368, 1, ["Preparo", "Ceia", "Canja de galinha (Kg)"]],
+    [2369, 1, ["Preparo", "Ceia", "Carne de sol (Kg)"]],
+    [2370, 1, ["Preparo", "Ceia", "Carne de sol com macaxeira (Kg)"]],
+    [2371, 1, ["Preparo", "Ceia", "Carne de soja (Kg)"]],
+    [2372, 1, ["Preparo", "Ceia", "Carne de pato (Kg)"]],
+    [2373, 1, ["Preparo", "Ceia", "Carne desfiada bovina (Kg)"]],
+    [2374, 1, ["Preparo", "Ceia", "Carne ensopada (Kg)"]],
+    [2375, 1, ["Preparo", "Ceia", "Carne louca (Kg)"]],
+    [2376, 1, ["Preparo", "Ceia", "Carne moída bovina (Kg)"]],
+    [2377, 1, ["Preparo", "Ceia", "Carne seca (Kg)"]],
+    [2378, 1, ["Preparo", "Ceia", "Carne suína (Kg)"]],
+    [2379, 1, ["Preparo", "Ceia", "Charque de bode (Kg)"]],
+    [2380, 1, ["Preparo", "Ceia", "Galinhada (Kg)"]],
+    [2381, 1, ["Preparo", "Ceia", "Galeto (Kg)"]],
+    [2382, 1, ["Preparo", "Ceia", "Hambúrguer (Kg)"]],
+    [2383, 1, ["Preparo", "Ceia", "Hambúrguer vegetal (Kg)"]],
+    [2384, 1, ["Preparo", "Ceia", "Isca bovina (Kg)"]],
+    [2385, 1, ["Preparo", "Ceia", "Jabá (Kg)"]],
+    [2386, 1, ["Preparo", "Ceia", "Linguiça calabresa (Kg)"]],
+    [2387, 1, ["Preparo", "Ceia", "Linguiça de frango (Kg)"]],
+    [2388, 1, ["Preparo", "Ceia", "Linguiça suína (Kg)"]],
+    [2389, 1, ["Preparo", "Ceia", "Mortadela (Kg)"]],
+    [2390, 1, ["Preparo", "Ceia", "Mortadela acebolada (Kg)"]],
+    [2391, 1, ["Preparo", "Ceia", "Maniçoba (Kg)"]],
+    [2392, 1, ["Preparo", "Ceia", "Maria Isabel (Kg)"]],
+    [2393, 1, ["Preparo", "Ceia", "Mariscada (Kg)"]],
+    [2394, 1, ["Preparo", "Ceia", "Miúdos bovinos (Kg)"]],
+    [2395, 1, ["Preparo", "Ceia", "Miúdos de frango (Kg)"]],
+    [2396, 1, ["Preparo", "Ceia", "Moela (Kg)"]],
+    [2397, 1, ["Preparo", "Ceia", "Moqueca (Kg)"]],
+    [2398, 1, ["Preparo", "Ceia", "Mocotó (Kg)"]],
+    [2399, 1, ["Preparo", "Ceia", "Paçoca de carne seca (Kg)"]],
+    [2400, 1, ["Preparo", "Ceia", "Panqueca vegetariana"]],
+    [2401, 1, ["Preparo", "Ceia", "Paio (Kg)"]],
+    [2402, 1, ["Preparo", "Ceia", "Presunto (Kg)"]],
+    [2403, 1, ["Preparo", "Ceia", "Pirão com peixe (Kg)"]],
+    [2404, 1, ["Preparo", "Ceia", "Proteína de soja (Kg)"]],
+    [2405, 1, ["Preparo", "Ceia", "Quibe assado (Kg)"]],
+    [2406, 1, ["Preparo", "Ceia", "Quibe vegetariano (Kg)"]],
+    [2407, 1, ["Preparo", "Ceia", "Rabada (Kg)"]],
+    [2408, 1, ["Preparo", "Ceia", "Rabada com pirão (Kg)"]],
+    [2409, 1, ["Preparo", "Ceia", "Sardinha (Kg)"]],
+    [2410, 1, ["Preparo", "Ceia", "Salsicha (Kg)"]],
+    [2411, 1, ["Preparo", "Ceia", "Soja refogada (Kg)"]],
+    [2412, 1, ["Preparo", "Ceia", "Tofu (Kg)"]],
+    [2413, 1, ["Preparo", "Ceia", "Tacacá (Kg)"]],
+    [2414, 1, ["Preparo", "Ceia", "Frango desfiado (Kg)"]],
+    [2415, 1, ["Preparo", "Ceia", "Torta de frango (Kg)"]],
+    [2416, 1, ["Preparo", "Ceia", "Torta de carne moída (Kg)"]],
+    [2417, 1, ["Preparo", "Ceia", "Torta salgada de legumes (Kg)"]],
+    [2418, 1, ["Preparo", "Ceia", "Vaca atolada (Kg)"]],
+    [2419, 2, ["Distribuição", "Almoço"]],
+    [2420, 2, ["Distribuição", "Jantar"]],
+    [2421, 2, ["Distribuição", "Café da Manhã"]],
+    [2422, 2, ["Distribuição", "Lanche"]],
+    [2423, 2, ["Distribuição", "Ceia"]],
+    [2424, 3, ["Recebimento PAA", "Abacaxi"]],
+    [2425, 3, ["Recebimento PAA", "Abóbora"]],
+    [2426, 3, ["Recebimento PAA", "Abóbora seca"]],
+    [2427, 3, ["Recebimento PAA", "Abobrinha italiana"]],
+    [2428, 3, ["Recebimento PAA", "Acelga"]],
+    [2429, 3, ["Recebimento PAA", "Agrião"]],
+    [2430, 3, ["Recebimento PAA", "Alface"]],
+    [2431, 3, ["Recebimento PAA", "Almeirão"]],
+    [2432, 3, ["Recebimento PAA", "Arroz"]],
+    [2433, 3, ["Recebimento PAA", "Banana"]],
+    [2434, 3, ["Recebimento PAA", "Batata"]],
+    [2435, 3, ["Recebimento PAA", "Batata doce"]],
+    [2436, 3, ["Recebimento PAA", "Berinjela"]],
+    [2437, 3, ["Recebimento PAA", "Beterraba"]],
+    [2438, 3, ["Recebimento PAA", "Brócolis"]],
+    [2439, 3, ["Recebimento PAA", "Caqui"]],
+    [2440, 3, ["Recebimento PAA", "Cebolinha"]],
+    [2441, 3, ["Recebimento PAA", "Cenoura"]],
+    [2442, 3, ["Recebimento PAA", "Cheiro verde"]],
+    [2443, 3, ["Recebimento PAA", "Chicória"]],
+    [2444, 3, ["Recebimento PAA", "Coentro"]],
+    [2445, 3, ["Recebimento PAA", "Couve"]],
+    [2446, 3, ["Recebimento PAA", "Couve-flor"]],
+    [2447, 3, ["Recebimento PAA", "Escarola"]],
+    [2448, 3, ["Recebimento PAA", "Espinafre"]],
+    [2449, 3, ["Recebimento PAA", "Farinha de mandioca"]],
+    [2450, 3, ["Recebimento PAA", "Farinha de tapioca"]],
+    [2451, 3, ["Recebimento PAA", "Feijão"]],
+    [2452, 3, ["Recebimento PAA", "Flocos de milho"]],
+    [2453, 3, ["Recebimento PAA", "Fubá"]],
+    [2454, 3, ["Recebimento PAA", "Goiaba vermelha"]],
+    [2455, 3, ["Recebimento PAA", "Hortelã"]],
+    [2456, 3, ["Recebimento PAA", "Inhame"]],
+    [2457, 3, ["Recebimento PAA", "Laranja"]],
+    [2458, 3, ["Recebimento PAA", "Limão cravo"]],
+    [2459, 3, ["Recebimento PAA", "Limão taiti"]],
+    [2460, 3, ["Recebimento PAA", "Mamão"]],
+    [2461, 3, ["Recebimento PAA", "Mandioca"]],
+    [2462, 3, ["Recebimento PAA", "Maracujá azedo"]],
+    [2463, 3, ["Recebimento PAA", "Melancia"]],
+    [2464, 3, ["Recebimento PAA", "Milho em espiga com palha verde"]],
+    [2465, 3, ["Recebimento PAA", "Milho verde"]],
+    [2466, 3, ["Recebimento PAA", "Pepino japonês"]],
+    [2467, 3, ["Recebimento PAA", "Pimenta de cheiro"]],
+    [2468, 3, ["Recebimento PAA", "Polpa de açaí"]],
+    [2469, 3, ["Recebimento PAA", "Polpa de cupuaçu"]],
+    [2470, 3, ["Recebimento PAA", "Polpa de graviola"]],
+    [2471, 3, ["Recebimento PAA", "Proteína bovino"]],
+    [2472, 3, ["Recebimento PAA", "Proteína caprino"]],
+    [2473, 3, ["Recebimento PAA", "Proteína frango"]],
+    [2474, 3, ["Recebimento PAA", "Proteína ovos"]],
+    [2475, 3, ["Recebimento PAA", "Proteína peixe"]],
+    [2476, 3, ["Recebimento PAA", "Quiabo"]],
+    [2477, 3, ["Recebimento PAA", "Repolho roxo"]],
+    [2478, 3, ["Recebimento PAA", "Repolho verde"]],
+    [2479, 3, ["Recebimento PAA", "Rúcula"]],
+    [2480, 3, ["Recebimento PAA", "Salsa"]],
+    [2481, 3, ["Recebimento PAA", "Tangerina ponkan"]],
+    [2482, 3, ["Recebimento PAA", "Vagem manteiga"]],
+    [2483, 4, ["Registro de risco", "físico e mecânico", "quedas"]],
+    [2484, 4, ["Registro de risco", "físico e mecânico", "cortes"]],
+    [2485, 4, ["Registro de risco", "físico e mecânico", "queimaduras"]],
+    [2486, 4, ["Registro de risco", "físico e mecânico", "choques elétricos"]],
+    [2487, 4, ["Registro de risco", "físico e mecânico", "lesões por esforço repetitivo"]],
+    [2488, 4, ["Registro de risco", "físico e mecânico", "acidentes com equipamentos"]],
+    [2489, 4, ["Registro de risco", "ergonômico", "posturas inadequadas"]],
+    [2490, 4, ["Registro de risco", "ergonômico", "levantamento manual de peso"]],
+    [2491, 4, ["Registro de risco", "ergonômico", "iluminação inadequada"]],
+    [2492, 4, ["Registro de risco", "ergonômico", "bancadas com alturas incorretas"]],
+    [2493, 4, ["Registro de risco", "químico e biológico", "intoxicação alimentar"]],
+    [2494, 4, ["Registro de risco", "químico e biológico", "exposição a produtos de limpeza"]],
+    [2495, 4, ["Registro de risco", "químico e biológico", "inalação de fumaça e gases"]],
+    [2496, 4, ["Registro de risco", "químico e biológico", "contato com alimentos alergênicos"]],
+    [2497, 4, ["Registro de risco", "organizacional e psicossocial", "estresse por alta demanda"]],
+    [2498, 4, ["Registro de risco", "organizacional e psicossocial", "falta de treinamento adequado"]],
+    [2499, 4, ["Registro de risco", "organizacional e psicossocial", "comunicação deficiente"]],
+    [2500, 4, ["Registro de risco", "organizacional e psicossocial", "pressão de tempo"]],
+    [2501, 4, ["Registro de risco", "incêndio", "acúmulo de gordura em exaustores"]],
+    [2502, 4, ["Registro de risco", "incêndio", "superaquecimento de equipamentos"]],
+    [2503, 4, ["Registro de risco", "incêndio", "instalações elétricas inadequadas"]],
+    [2504, 4, ["Registro de risco", "incêndio", "armazenamento incorreto de materiais inflamáveis"]],
+    [2505, 5, ["Registro de acidente", "físico e mecânico", "queda no piso molhado ou engordurado"]],
+    [2506, 5, ["Registro de acidente", "físico e mecânico", "corte profundo com faca ou fatiador"]],
+    [2507, 5, ["Registro de acidente", "físico e mecânico", "queimadura térmica por óleo ou vapor"]],
+    [2508, 5, ["Registro de acidente", "físico e mecânico", "choque elétrico em equipamento com defeito"]],
+    [2509, 5, ["Registro de acidente", "físico e mecânico", "fratura ou entorse por tropeção"]],
+    [2510, 5, ["Registro de acidente", "físico e mecânico", "laceração por vidro ou lata quebrada"]],
+    [2511, 5, ["Registro de acidente", "físico e mecânico", "amputação ou esmagamento em máquina (ex: moedor, batedeira)"]],
+    [2512, 5, ["Registro de acidente", "físico e mecânico", "impacto por queda de objeto de prateleira"]],
+    [2513, 5, ["Registro de acidente", "ergonômico", "lesão por esforço repetitivo (LER/DORT) em punho ou ombro"]],
+    [2514, 5, ["Registro de acidente", "ergonômico", "lombalgia aguda por levantamento incorreto de peso"]],
+    [2515, 5, ["Registro de acidente", "ergonômico", "tendinite por movimentos repetitivos de corte ou mexer"]],
+    [2516, 5, ["Registro de acidente", "químico e biológico", "intoxicação alimentar coletiva"]],
+    [2517, 5, ["Registro de acidente", "químico e biológico", "queimadura química por produto de limpeza"]],
+    [2518, 5, ["Registro de acidente", "químico e biológico", "reação alérgica grave por contato cruzado"]],
+    [2519, 5, ["Registro de acidente", "químico e biológico", "irritação ocular ou respiratória por fumaça ou vapores"]],
+    [2520, 5, ["Registro de acidente", "incêndio", "queimaduras graves em princípio de incêndio na cozinha"]],
+    [2521, 5, ["Registro de acidente", "incêndio", "inalação de fumaça tóxica"]],
+    [2522, 5, ["Registro de acidente", "incêndio", "ferimentos por explosão de panela de pressão ou equipamento"]],
+    [2523, 5, ["Registro de acidente", "organizacional", "acidente de trajeto (queda, atropelamento) indo/voltando"]],
+    [2524, 5, ["Registro de acidente", "organizacional", "crise de ansiedade ou pânico por sobrecarga de trabalho"]],
+    [2525, 5, ["Registro de acidente", "organizacional", "conflito físico entre membros da equipe por estresse"]],
+    [2526, 1, ["Preparo", "Ovo (Un)"]],
+    [2527, 1, ["Preparo", "Almoço", "Ovo (Un)"]],
+    [2528, 1, ["Preparo", "Lanche", "Ovo (Un)"]],
+    [2529, 1, ["Preparo", "Jantar", "Ovo (Un)"]],
+    [2530, 1, ["Preparo", "Ceia", "Ovo (Un)"]]
+  ]
+};
+  const ORDEM_REFEICOES = ['Café da Manhã', 'Almoço', 'Lanche', 'Jantar', 'Ceia'];
+  const ATIVIDADES = ['Preparo', 'Distribuição', 'Recebimento PAA', 'Registro de risco', 'Registro de acidente'];
+  const ROTULO_ATIVIDADE = {'Recebimento PAA':'Recebimento (PAA)', 'Registro de risco':'Risco', 'Registro de acidente':'Acidente'};
+  const LOCAIS = ['Somente na cozinha.', 'Na cozinha e em outro(s) local(is).', 'Somente em outro(s) local(is).'];
+  const alfabetica = (a, b) => a.localeCompare(b, 'pt-BR');
+  const unicos = (lista) => [...new Set(lista)];
+  const frasesDe = (atividade) => CATALOGO.frases.filter(f => f[2][0] === atividade);
+  const opcoes = {
+    refeicoesPreparo: ORDEM_REFEICOES.filter(r => frasesDe('Preparo').some(f => f[2][1] === r)),
+    refeicoesDistribuicao: ORDEM_REFEICOES.filter(r => frasesDe('Distribuição').some(f => f[2][1] === r)),
+    pratos: (ref) => unicos(frasesDe('Preparo').filter(f => f[2][1] === ref && f[2][2]).map(f => f[2][2])).sort(alfabetica),
+    alimentosPAA: unicos(frasesDe('Recebimento PAA').map(f => f[2][1])).sort(alfabetica),
+    tipos: (at) => unicos(frasesDe(at).map(f => f[2][1])),
+    itens: (at, tipo) => unicos(frasesDe(at).filter(f => f[2][1] === tipo).map(f => f[2][2]))
+  };
+  function fraseDoCaminho(tokens){
+    return CATALOGO.frases.find(f => f[2].length === tokens.length && f[2].every((t, i) => t === tokens[i])) || null;
+  }
+  const unidadeDe = (nome) => (((nome || '').match(/\(([^)]+)\)\s*$/) || [])[1] || '').toLowerCase();
+  const semUnidade = (nome) => (nome || '').replace(/\s*\([^)]*\)\s*$/, '');
 
-  function atualizarClassificacao(){
-    const acao = escolhido('acao'), item = $('#item').value, c = $('#classificacao');
-    c.classList.toggle('pendente', !acao);
-    if(!acao){
-      c.textContent = 'A classificação aparece depois que você escolher a atividade.';
-      $('#unidade').textContent = ''; $('#rot-quantidade').textContent = 'Quantidade';
-      $('#campo-item').style.display = 'none';
+  /* ---------- Estado do registro ---------- */
+  const reg = {atividade:'', refeicao:'', prato:'', alimento:'', tipo:'', item:'', local:''};
+  const campos = {quantidade:'', cardapio:'', outros:'', descricao:''};
+
+  function caminho(){
+    const r = reg;
+    if(r.atividade === 'Preparo') return r.refeicao && r.prato ? ['Preparo', r.refeicao, r.prato] : null;
+    if(r.atividade === 'Distribuição') return r.refeicao ? ['Distribuição', r.refeicao] : null;
+    if(r.atividade === 'Recebimento PAA') return r.alimento ? ['Recebimento PAA', r.alimento] : null;
+    if(r.atividade.startsWith('Registro')) return r.tipo && r.item ? [r.atividade, r.tipo, r.item] : null;
+    return null;
+  }
+
+  /* Chips de atividade */
+  $('#chips-atividade').innerHTML = ATIVIDADES.map(a =>
+    `<button type="button" class="chip" aria-pressed="false" data-valor="${a}">${ROTULO_ATIVIDADE[a] || a}</button>`).join('');
+  $('#chips-atividade').addEventListener('click', e => {
+    const c = e.target.closest('.chip'); if(!c) return;
+    escolherAtividade(c.dataset.valor);
+  });
+
+  function escolherAtividade(atividade, refeicao = ''){
+    Object.keys(reg).forEach(k => reg[k] = '');
+    Object.keys(campos).forEach(k => campos[k] = '');
+    reg.atividade = atividade; reg.refeicao = refeicao;
+    document.querySelectorAll('#chips-atividade .chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.valor === atividade));
+    $('#campo-acao').classList.remove('invalido');
+    desenharArea();
+  }
+
+  const chipsHtml = (grupo, lista, valor, rotulo) =>
+    `<div class="chips" role="group" aria-label="${rotulo}" data-grupo="${grupo}">` +
+    lista.map(v => `<button type="button" class="chip" aria-pressed="${v === valor}" data-valor="${esc(v)}">${esc(v.charAt(0).toUpperCase() + v.slice(1))}</button>`).join('') + `</div>`;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  function comboHtml(id, rotulo, valor, total, placeholder){
+    return `<div class="campo" id="campo-${id}">
+      <label for="combo-${id}">${rotulo}</label>
+      <div class="combo">
+        <input type="text" id="combo-${id}" data-combo="${id}" value="${esc(valor)}" autocomplete="off" placeholder="${placeholder}" role="combobox" aria-expanded="false" aria-controls="lista-${id}">
+        ${valor ? `<button type="button" class="limpar" data-limpar="${id}" aria-label="Limpar">×</button>` : ''}
+        <ul class="lista-opcoes" id="lista-${id}" role="listbox" hidden></ul>
+      </div>
+      <p class="contador">${total} opções. Digite parte do nome para filtrar.</p>
+      <p class="msg-campo">Escolha uma opção da lista.</p>
+    </div>`;
+  }
+
+  function desenharArea(){
+    const r = reg, a = $('#area-registro');
+    let html = '';
+    if(r.atividade === 'Preparo' || r.atividade === 'Distribuição'){
+      const refs = r.atividade === 'Preparo' ? opcoes.refeicoesPreparo : opcoes.refeicoesDistribuicao;
+      html += `<div class="campo" id="campo-refeicao"><span class="rotulo">Refeição</span>${chipsHtml('refeicao', refs, r.refeicao, 'Refeição')}<p class="msg-campo">Escolha a refeição.</p></div>`;
+      html += `<div id="dvDependencia" aria-live="polite"></div>`;
+    }
+    if(r.atividade === 'Preparo' && r.refeicao){
+      const lista = opcoes.pratos(r.refeicao);
+      html += comboHtml('prato', 'Prato principal (mistura)', r.prato, lista.length, 'Toque para ver os pratos');
+      if(r.prato){
+        const u = unidadeDe(r.prato) || 'kg';
+        html += `<div class="campo" id="campo-quantidade"><label for="quantidade">Quantidade de ${esc(semUnidade(r.prato).toLowerCase())}</label>
+          <div class="com-unidade"><input type="number" id="quantidade" data-campo="quantidade" inputmode="decimal" min="0" step="${u === 'un' ? 1 : 0.1}" value="${esc(campos.quantidade)}" placeholder="Ex.: 10"><span>${u}</span></div>
+          <p class="msg-campo">Informe a quantidade.</p></div>
+          <div class="campo" id="campo-cardapio"><label for="cardapio">Cardápio completo</label>
+          <textarea id="cardapio" data-campo="cardapio" rows="2" placeholder="Ex.: arroz, feijão, acém bovino e salada">${esc(campos.cardapio)}</textarea>
+          <p class="msg-campo">Informe o cardápio completo.</p></div>`;
+      }
+    }
+    if(r.atividade === 'Distribuição' && r.refeicao){
+      html += `<p class="dica">Se estiver registrando depois, ajuste a data e a hora para o momento da distribuição.</p>
+        <div class="campo" id="campo-quantidade"><label for="quantidade">Refeições ofertadas</label>
+        <div class="com-unidade"><input type="number" id="quantidade" data-campo="quantidade" inputmode="numeric" min="0" step="1" value="${esc(campos.quantidade)}" placeholder="Ex.: 120"><span>refeições</span></div>
+        <p class="msg-campo">Informe o total de refeições ofertadas.</p></div>
+        <div class="campo" id="campo-local"><span class="rotulo">Onde ocorreu a distribuição</span>
+        <div class="opcoes-radio">${LOCAIS.map(l => `<label><input type="radio" name="local" value="${esc(l)}" ${r.local === l ? 'checked' : ''}> ${esc(l.replace(/\.$/, ''))}</label>`).join('')}</div>
+        <p class="msg-campo">Escolha onde ocorreu a distribuição.</p></div>` +
+        (r.local && r.local !== LOCAIS[0] ? `<div class="campo" id="campo-outros"><label for="outros">Outros locais</label>
+        <textarea id="outros" data-campo="outros" rows="2" placeholder="Ex.: praça do bairro, escola municipal">${esc(campos.outros)}</textarea>
+        <p class="msg-campo">Informe os outros locais.</p></div>` : '');
+    }
+    if(r.atividade === 'Recebimento PAA'){
+      html += comboHtml('alimento', 'Alimento recebido', r.alimento, opcoes.alimentosPAA.length, 'Toque para ver os alimentos');
+      if(r.alimento){
+        html += `<div class="campo" id="campo-quantidade"><label for="quantidade">Quantidade de ${esc(r.alimento.toLowerCase())}</label>
+          <div class="com-unidade"><input type="number" id="quantidade" data-campo="quantidade" inputmode="decimal" min="0" step="0.1" value="${esc(campos.quantidade)}" placeholder="Ex.: 20"><span>kg</span></div>
+          <p class="msg-campo">Informe a quantidade.</p></div>`;
+      }
+    }
+    if(r.atividade.startsWith('Registro')){
+      const nome = r.atividade === 'Registro de risco' ? 'risco' : 'acidente';
+      html += `<div class="campo" id="campo-tipo"><span class="rotulo">Tipo de ${nome}</span>${chipsHtml('tipo', opcoes.tipos(r.atividade), r.tipo, 'Tipo')}<p class="msg-campo">Escolha o tipo.</p></div>`;
+      if(r.tipo){
+        html += `<div class="campo" id="campo-item"><span class="rotulo">${nome === 'risco' ? 'Risco observado' : 'O que aconteceu'}</span>
+          <div class="opcoes-radio">${opcoes.itens(r.atividade, r.tipo).map(i => `<label><input type="radio" name="item" value="${esc(i)}" ${r.item === i ? 'checked' : ''}> ${esc(i.charAt(0).toUpperCase() + i.slice(1))}</label>`).join('')}</div>
+          <p class="msg-campo">Escolha uma opção.</p></div>
+          <div class="campo" id="campo-descricao"><label for="descricao">Descrição <span style="font-weight:400;color:var(--suave)">(opcional)</span></label>
+          <textarea id="descricao" data-campo="descricao" rows="3" placeholder="O que aconteceu, onde e o que foi feito">${esc(campos.descricao)}</textarea></div>`;
+      }
+    }
+    a.innerHTML = html;
+    atualizarClassificacao();
+    desenharDependencia();
+    atualizarResumo();
+  }
+
+  /* Interações dentro da área dinâmica */
+  $('#area-registro').addEventListener('click', e => {
+    const chip = e.target.closest('[data-grupo] .chip');
+    if(chip){
+      const g = chip.closest('[data-grupo]').dataset.grupo;
+      reg[g] = chip.dataset.valor;
+      if(g === 'refeicao') reg.prato = '';
+      if(g === 'tipo') reg.item = '';
+      desenharArea();
+      const proximo = g === 'refeicao' && reg.atividade === 'Preparo' ? '#combo-prato' : null;
+      if(proximo) setTimeout(() => { const el = $(proximo); el && el.focus(); }, 50);
       return;
     }
-    const preparo = acao === 'Preparo';
-    c.innerHTML = 'Classificação: <b>' + (preparo ? 'Preparo de refeições' : 'Distribuição de refeições') + '</b>';
-    $('#unidade').textContent = preparo ? 'kg' : 'refeições';
-    $('#rot-quantidade').textContent = preparo ? 'Quantidade de ' + item.toLowerCase() : 'Refeições distribuídas';
-    $('#campo-item').style.display = preparo ? '' : 'none';
+    const limpar = e.target.closest('[data-limpar]');
+    if(limpar){ reg[limpar.dataset.limpar] = ''; desenharArea(); setTimeout(() => $('#combo-' + limpar.dataset.limpar).focus(), 50); return; }
+    const op = e.target.closest('.lista-opcoes li[data-valor]');
+    if(op){
+      const id = op.closest('.lista-opcoes').id.replace('lista-', '');
+      reg[id] = op.dataset.valor;
+      desenharArea();
+      setTimeout(() => { const q = $('#quantidade'); q && q.focus(); }, 50);
+    }
+  });
+  $('#area-registro').addEventListener('change', e => {
+    if(e.target.name === 'local'){ reg.local = e.target.value; desenharArea(); }
+    if(e.target.name === 'item'){ reg.item = e.target.value; $('#campo-item').classList.remove('invalido'); atualizarClassificacao(); atualizarResumo(); }
+  });
+  $('#area-registro').addEventListener('input', e => {
+    const c = e.target.dataset.campo;
+    if(c){ campos[c] = e.target.value; e.target.closest('.campo').classList.remove('invalido'); }
+    if(e.target.dataset.combo) abrirCombo(e.target);
+  });
+  $('#area-registro').addEventListener('focusin', e => { if(e.target.dataset.combo) abrirCombo(e.target); });
+  $('#area-registro').addEventListener('focusout', e => {
+    if(!e.target.dataset.combo) return;
+    const id = e.target.dataset.combo;
+    setTimeout(() => {
+      const lista = $('#lista-' + id); if(lista) lista.hidden = true;
+      if(e.target.isConnected && e.target.value !== reg[id]) e.target.value = reg[id];   // só vale o que foi escolhido na lista
+    }, 200);
+  });
+  $('#area-registro').addEventListener('mousedown', e => { if(e.target.closest('.lista-opcoes')) e.preventDefault(); });
+
+  function abrirCombo(input){
+    const id = input.dataset.combo;
+    const lista = id === 'prato' ? opcoes.pratos(reg.refeicao) : opcoes.alimentosPAA;
+    const termo = semAcento(input.value === reg[id] ? '' : input.value);
+    const filtrada = lista.filter(o => semAcento(o).includes(termo));
+    const ul = $('#lista-' + id);
+    ul.innerHTML = filtrada.length
+      ? filtrada.map(o => `<li role="option" data-valor="${esc(o)}" class="${o === reg[id] ? 'ativo' : ''}">${esc(o)}</li>`).join('')
+      : '<li class="vazio">Nenhuma opção com esse texto.</li>';
+    ul.hidden = false; input.setAttribute('aria-expanded', 'true');
   }
-  function marcar(grupo, valor){
-    document.querySelectorAll(`[data-grupo="${grupo}"] .chip`).forEach(c => c.setAttribute('aria-pressed', c.dataset.valor === valor));
-    atualizarClassificacao();
+  const semAcento = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+  function atualizarClassificacao(){
+    const c = $('#classificacao'), cam = caminho(), f = cam && fraseDoCaminho(cam);
+    c.classList.toggle('pendente', !f);
+    if(f) c.innerHTML = 'Classificação: <b>' + esc(CATALOGO.classes[f[1]]) + '</b>';
+    else c.textContent = 'A classificação aparece depois que você completar a atividade.';
   }
-  $('#item').addEventListener('change', atualizarClassificacao);
-  atualizarClassificacao();
+
+  /* ---------- Registros de teste: onde ficam (MUDANÇA 16) ----------
+     Com URL_APPS_SCRIPT vazio, ficam neste navegador (localStorage), com a foto reduzida.
+     Com o endereço do app da Web publicado a partir de apps-script/Code.gs, vão para a planilha e a foto para o Drive. */
+  const URL_APPS_SCRIPT = '';
+  const REGISTROS = (function(){
+    const CHAVE = 'prototipo.registros';
+    function reduzir(fonte, lado, qualidade){
+      return new Promise(resolve => {
+        if(!fonte) return resolve(null);
+        const usar = (url) => {
+          const img = new Image();
+          img.onload = () => {
+            const k = Math.min(1, lado / Math.max(img.width, img.height));
+            const c = document.createElement('canvas');
+            c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+            const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+            g.drawImage(img, 0, 0, c.width, c.height);
+            resolve(c.toDataURL('image/jpeg', qualidade));
+          };
+          img.onerror = () => resolve(null);
+          img.src = url;
+        };
+        if(typeof fonte === 'string') return usar(fonte);
+        const leitor = new FileReader(); leitor.onload = () => usar(leitor.result); leitor.onerror = () => resolve(null); leitor.readAsDataURL(fonte);
+      });
+    }
+    const ler = () => { try { return JSON.parse(localStorage.getItem(CHAVE) || '[]'); } catch(_) { return []; } };
+    function gravar(lista){
+      try { localStorage.setItem(CHAVE, JSON.stringify(lista)); return true; }
+      catch(_) { lista.slice(0, -5).forEach(x => { x.foto_url = ''; }); try { localStorage.setItem(CHAVE, JSON.stringify(lista)); return true; } catch(__) { return false; } }
+    }
+    async function registrar(registro, foto){
+      registro = {...registro, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), recebido_em: new Date().toISOString(), origem: 'prototipo-A'};
+      if(URL_APPS_SCRIPT){
+        const r = await fetch(URL_APPS_SCRIPT, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+          body: JSON.stringify({acao:'registrar', registro, foto: await reduzir(foto, 1280, 0.8)})});
+        return r.json();
+      }
+      const lista = ler(); lista.push({...registro, foto_url: (await reduzir(foto, 480, 0.7)) || ''});
+      return {ok: gravar(lista), id: registro.id};
+    }
+    async function listarDia(cozinha, dia){
+      if(URL_APPS_SCRIPT){
+        const r = await fetch(`${URL_APPS_SCRIPT}?acao=listar&cozinha=${encodeURIComponent(cozinha)}&data=${encodeURIComponent(dia)}`);
+        return ((await r.json()).registros) || [];
+      }
+      return ler().filter(x => String(x.cozinha_id) === String(cozinha) && x.data_atividade === dia);
+    }
+    return {registrar, listarDia, modo: URL_APPS_SCRIPT ? 'planilha' : 'local'};
+  })();
+
+  /* ---------- Registros do dia (MUDANÇA 14) e dependência preparo ↔ distribuição (MUDANÇA 15) ----------
+     A dependência vale por dia + refeição. O envio não é bloqueado: a pendência fica visível. */
+  let registrosDia = [], diaCarregado = '';
+  const diaEscolhido = () => ($('#data').value || '').split('T')[0];
+  const fmtDia = (d) => d ? d.split('-').reverse().join('/') : '';
+  const horaDe = (x) => String(x.hora_atividade || '').slice(0, 5);
+  const hojeLocal = () => { const h = new Date(); h.setMinutes(h.getMinutes() - h.getTimezoneOffset()); return h.toISOString().slice(0, 10); };
+  const nomeDia = (d) => d === hojeLocal() ? 'hoje' : 'de ' + fmtDia(d);
+  const doTipo = (atividade, refeicao) => registrosDia.filter(x => x.atividade === atividade && x.refeicao === refeicao)
+    .sort((a, b) => String(a.hora_atividade).localeCompare(String(b.hora_atividade)));
+  const verLink = (x) => `<a href="#" data-ver-registro="${esc(x.id)}">${horaDe(x)} · ver</a>`;
+
+  async function carregarDia(){
+    const dia = diaEscolhido(); if(!dia) return;
+    diaCarregado = dia;
+    $('#dvSituacaoDia').innerHTML = `<h3>Registros ${nomeDia(dia)}</h3><p class="vazio">Carregando…</p>`;
+    try { registrosDia = await REGISTROS.listarDia(COZINHA.id, dia); } catch(_) { registrosDia = []; }
+    if(dia !== diaCarregado) return;
+    desenharSituacao(); desenharDependencia();
+  }
+
+  function desenharSituacao(){
+    const refeicoes = ORDEM_REFEICOES.filter(r => registrosDia.some(x => x.refeicao === r));
+    const outros = registrosDia.filter(x => !x.refeicao);
+    let html = `<h3>Registros ${nomeDia(diaCarregado)}</h3>`;
+    if(!registrosDia.length) html += '<p class="vazio">Nenhum registro neste dia.</p>';
+    else html += '<ul>' + refeicoes.map(ref => {
+      const p = doTipo('Preparo', ref), d = doTipo('Distribuição', ref);
+      const parte = (nome, lista) => lista.length ? `<span class="feito">✓ ${nome}: ${lista.map(verLink).join(', ')}</span>` : `<span class="pend">${nome}: pendente</span>`;
+      return `<li><b>${esc(ref)}</b><span class="par">${parte('Preparo', p)}${parte('Distribuição', d)}</span></li>`;
+    }).join('') + outros.map(o => `<li><b>${esc(ROTULO_ATIVIDADE[o.atividade] || o.atividade)}</b><span class="feito">✓ ${esc(o.item || '')} ${verLink(o)}</span></li>`).join('') + '</ul>';
+    $('#dvSituacaoDia').innerHTML = html;
+  }
+
+  function desenharDependencia(){
+    const caixa = $('#dvDependencia'); if(!caixa) return;
+    const {atividade, refeicao} = reg;
+    if(!refeicao){ caixa.innerHTML = ''; return; }
+    const ref = refeicao.toLowerCase(), quando = nomeDia(diaCarregado || diaEscolhido());
+    let m;
+    if(atividade === 'Distribuição'){
+      const p = doTipo('Preparo', refeicao);
+      m = p.length
+        ? {tipo:'ok', titulo:`Preparo do ${ref} ${quando}: registrado`, texto:`Registrado às ${p.map(verLink).join(', ')}. Esta distribuição completa o par preparo e distribuição.`}
+        : {tipo:'aviso', titulo:`Falta o registro de preparo do ${ref} ${quando}`, texto:'Você pode enviar esta distribuição, mas ela só vale junto com o registro de preparo da mesma refeição.',
+           acao:`<button type="button" class="botao" data-trocar="Preparo">Registrar o preparo do ${ref}</button>`};
+    } else {
+      const d = doTipo('Distribuição', refeicao);
+      m = d.length
+        ? {tipo:'ok', titulo:`Distribuição do ${ref} ${quando}: registrada`, texto:`Registrada às ${d.map(verLink).join(', ')}.`}
+        : {tipo:'aviso', titulo:`Depois do preparo, registre a distribuição do ${ref}`, texto:'O fomento considera as duas atividades: o preparo só vale junto com a distribuição das refeições.'};
+    }
+    caixa.innerHTML = `<div class="mensagem ${m.tipo}"><h3>${m.titulo}</h3><p>${m.texto}</p>${m.acao ? `<div class="acoes">${m.acao}</div>` : ''}</div>`;
+  }
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-trocar]');
+    if(t){ const ref = reg.refeicao; escolherAtividade(t.dataset.trocar, ref); $('#campo-acao').scrollIntoView({behavior:'smooth', block:'start'}); return; }
+    const v = e.target.closest('[data-ver-registro]');
+    if(v){ e.preventDefault(); abrirRegistro(v.dataset.verRegistro); }
+  });
+
+  function abrirRegistro(id){
+    const x = registrosDia.find(r => String(r.id) === String(id)); if(!x) return;
+    const linha = (rot, val) => val ? `<div><dt>${rot}</dt><dd>${esc(val)}</dd></div>` : '';
+    const qtd = x.quantidade ? `${x.quantidade} ${x.unidade || ''}`.trim() : '';
+    $('#registro-conteudo').innerHTML =
+      `<h2 id="registro-titulo">${esc(ROTULO_ATIVIDADE[x.atividade] || x.atividade)}${x.refeicao ? ' · ' + esc(x.refeicao) : ''}</h2>` +
+      (x.foto_url ? `<img class="registro-foto" src="${esc(x.foto_url)}" alt="Foto do registro">` : '<p class="ajuda">Registro sem foto.</p>') +
+      `<dl class="registro-dados">${linha('Data', fmtDia(x.data_atividade) + ', ' + horaDe(x))}${linha('Prato', x.item && x.atividade === 'Preparo' ? x.item : '')}` +
+      `${linha(x.atividade === 'Recebimento PAA' ? 'Alimento' : (x.atividade.startsWith('Registro') ? 'Ocorrência' : ''), x.atividade === 'Preparo' ? '' : x.item)}` +
+      `${linha('Quantidade', qtd)}${linha('Cardápio', x.cardapio)}${linha('Local', x.local_distribuicao)}${linha('Outros locais', x.outros_locais)}` +
+      `${linha('Descrição', x.descricao)}${linha('Classificação', x.classificacao)}${linha('Registrado por', x.usuario)}</dl>`;
+    abrir('#registro-folha');
+  }
+  $('#data').addEventListener('change', carregarDia);
 
   /* ---------- Foto ---------- */
   const campoFoto = $('#campo-foto');
-  function mostrarFoto(url){ $('#foto-previa').src = url; campoFoto.classList.add('com-foto'); campoFoto.classList.remove('invalido'); setTimeout(atualizarResumo,0); }
-  function removerFoto(){ $('#foto-input').value=''; $('#foto-previa').removeAttribute('src'); campoFoto.classList.remove('com-foto'); }
-  $('#foto-input').addEventListener('change', e => { const f = e.target.files[0]; if(f) mostrarFoto(URL.createObjectURL(f)); });
+  let fotoAtual = null;   // arquivo escolhido (ou endereço da foto de exemplo), enviado com o registro
+  function mostrarFoto(url, arquivo){ fotoAtual = arquivo || url; $('#foto-previa').src = url; campoFoto.classList.add('com-foto'); campoFoto.classList.remove('invalido'); setTimeout(atualizarResumo,0); }
+  function removerFoto(){ fotoAtual = null; $('#foto-input').value=''; $('#foto-previa').removeAttribute('src'); campoFoto.classList.remove('com-foto'); }
+  $('#foto-input').addEventListener('change', e => { const f = e.target.files[0]; if(f) mostrarFoto(URL.createObjectURL(f), f); });
   $('#foto-remover').addEventListener('click', removerFoto);
   const fotoExemplo = 'data:image/svg+xml;utf8,' + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260"><rect width="400" height="260" fill="#e9dcc9"/>' +
@@ -535,7 +1465,7 @@
       {enableHighAccuracy:false, timeout:10000, maximumAge:30000}
     ]
   };
-  const COZINHA = {nome:'Cozinha de Teste (MDS)', pos:[-15.799364216255213, -47.87162709477933]};   // na versão real, vem do login
+  const COZINHA = {id:'999', nome:'Cozinha de Teste (MDS)', pos:[-15.799364216255213, -47.87162709477933]};   // na versão real, vem do login
 
   let estadoLocal = 'obtendo', posicao = null, simulado = false, capturaAtual = 0, ultimoErro = null;
 
@@ -731,8 +1661,8 @@
   $('#sim-real').addEventListener('click', () => { fechar($('#simulador')); capturar(true); });
   $('#sim-foto').addEventListener('click', () => mostrarFoto(fotoExemplo));
   $('#sim-sem-foto').addEventListener('click', removerFoto);
-  $('#sim-vazio').addEventListener('click', () => { marcar('acao',''); marcar('refeicao',''); $('#quantidade').value=''; removerFoto(); limparErros(); });
-  $('#sim-preenchido').addEventListener('click', () => { marcar('acao','Preparo'); marcar('refeicao','Almoço'); $('#quantidade').value='10'; mostrarFoto(fotoExemplo); simular('ok'); limparErros(); });
+  $('#sim-vazio').addEventListener('click', () => { novoRegistro(); });
+  $('#sim-preenchido').addEventListener('click', () => { escolherAtividade('Preparo', 'Almoço'); reg.prato = 'Acém bovino (Kg)'; campos.quantidade = '10'; campos.cardapio = 'Arroz, feijão, acém bovino e salada'; desenharArea(); mostrarFoto(fotoExemplo); simular('ok'); limparErros(); });
 
   /* ---------- Notas ---------- */
   $('#alternar-notas').addEventListener('click', e => {
@@ -742,59 +1672,99 @@
   });
 
   /* ---------- Resumo do registro (MUDANÇA 11) ---------- */
-  function atualizarResumo(){
-    const acao = escolhido('acao'), refeicao = escolhido('refeicao');
-    const coz = COZINHA.nome;
+  function linhasResumo(){
+    const r = reg;
     const d = $('#data').value ? new Date($('#data').value) : null;
     const quando = d ? d.toLocaleDateString('pt-BR') + ', ' + d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) : '';
-    const qtd = $('#quantidade').value;
-    const unid = $('#unidade').textContent;
-    let oQue = '';
-    if(acao && qtd) oQue = acao === 'Preparo' ? `${qtd.replace('.',',')} ${unid} de ${$('#item').value.toLowerCase()}` : `${qtd} ${unid}`;
     const local = {ok:'Confirmada na cozinha', obtendo:'Obtendo…', fora:'Fora da cozinha', imprecisa:'Imprecisa',
                    negada:'Bloqueada', indisponivel:'Indisponível', tempo:'Não obtida'}[estadoLocal];
-    const linhas = [
-      ['Cozinha', coz, '#campo-cozinha', 'Escolher'],
+    const q = campos.quantidade ? String(campos.quantidade).replace('.', ',') : '';
+    const L = [
+      ['Cozinha', COZINHA.nome, '#campo-cozinha', ''],
       ['Data e hora', quando, '#campo-data', 'Informar'],
-      ['Atividade', [acao, refeicao].filter(Boolean).join(' · '), (acao && !refeicao) ? '#campo-refeicao' : '#campo-acao', 'Escolher'],
-      ['Quantidade', oQue, '#campo-quantidade', 'Informar'],
-      ['Observação', $('#obs').value.trim(), '#campo-obs', 'Opcional'],
-      ['Foto', campoFoto.classList.contains('com-foto') ? 'Anexada' : '', '#campo-foto', 'Adicionar'],
-      ['Localização', estadoLocal === 'ok' ? local : '', '#mapa-detalhe', local]
+      ['Atividade', r.atividade ? (ROTULO_ATIVIDADE[r.atividade] || r.atividade) + (r.refeicao ? ' · ' + r.refeicao : '') : '',
+        r.atividade && (r.atividade === 'Preparo' || r.atividade === 'Distribuição') && !r.refeicao ? '#campo-refeicao' : '#campo-acao',
+        r.atividade ? 'Escolher refeição' : 'Escolher', !!r.atividade && (!['Preparo','Distribuição'].includes(r.atividade) || !!r.refeicao)]
     ];
-    $('#resumo').innerHTML = linhas
-      .filter(([rot, val]) => rot !== 'Observação' || val)   /* observação só aparece se preenchida */
-      .map(([rot, val, alvo, falta]) => {
-        const ok = val && !(rot === 'Atividade' && (!acao || !refeicao));
-        const valor = ok ? val : (rot === 'Atividade' && acao ? 'Escolher refeição' : falta);
-        return `<div class="linha"><dt>${rot}</dt><dd class="${ok ? '' : 'falta'}"><a href="${alvo}" data-ir="${alvo}" aria-label="${rot}: ${valor}. Ir para o campo">${valor}</a></dd></div>`;
-      }).join('');
+    if(r.atividade === 'Preparo'){
+      L.push(['Prato', r.prato ? semUnidade(r.prato) : '', r.refeicao ? '#campo-prato' : '#campo-refeicao', 'Escolher']);
+      L.push(['Quantidade', q && r.prato ? `${q} ${unidadeDe(r.prato) || 'kg'}` : '', r.prato ? '#campo-quantidade' : '#campo-refeicao', 'Informar']);
+      L.push(['Cardápio', campos.cardapio.trim(), r.prato ? '#campo-cardapio' : '#campo-refeicao', 'Informar']);
+    }
+    if(r.atividade === 'Distribuição'){
+      L.push(['Refeições ofertadas', q, r.refeicao ? '#campo-quantidade' : '#campo-refeicao', 'Informar']);
+      L.push(['Local', r.local ? r.local.replace(/\.$/, '') : '', r.refeicao ? '#campo-local' : '#campo-refeicao', 'Escolher']);
+      if(r.local && r.local !== LOCAIS[0]) L.push(['Outros locais', campos.outros.trim(), '#campo-outros', 'Informar']);
+    }
+    if(r.atividade === 'Recebimento PAA'){
+      L.push(['Alimento', r.alimento, '#campo-alimento', 'Escolher']);
+      L.push(['Quantidade', q && r.alimento ? `${q} kg` : '', r.alimento ? '#campo-quantidade' : '#campo-alimento', 'Informar']);
+    }
+    if(r.atividade.startsWith('Registro')){
+      L.push(['Tipo', r.tipo, '#campo-tipo', 'Escolher']);
+      L.push(['Ocorrência', r.item, r.tipo ? '#campo-item' : '#campo-tipo', 'Escolher']);
+      if(campos.descricao.trim()) L.push(['Descrição', campos.descricao.trim(), '#campo-descricao', '']);
+    }
+    L.push(['Foto', campoFoto.classList.contains('com-foto') ? 'Anexada' : '', '#campo-foto', 'Adicionar']);
+    L.push(['Localização', estadoLocal === 'ok' ? local : '', '#mapa-detalhe', local]);
+    return L;
+  }
+  function atualizarResumo(){
+    $('#resumo').innerHTML = linhasResumo().map(([rot, val, alvo, falta, okForcado]) => {
+      const ok = okForcado === undefined ? !!val : okForcado;
+      const valor = ok ? val : falta;
+      return `<div class="linha"><dt>${rot}</dt><dd class="${ok ? '' : 'falta'}"><a href="${alvo}" data-ir="${alvo}" aria-label="${esc(rot)}: ${esc(valor)}. Ir para o campo">${esc(valor)}</a></dd></div>`;
+    }).join('');
   }
   /* Âncora do resumo: rola até o campo e põe o foco nele (teclado abre nos campos de texto). */
   $('#resumo').addEventListener('click', e => {
     const a = e.target.closest('[data-ir]'); if(!a) return;
     e.preventDefault();
-    const alvo = $(a.dataset.ir);
+    const alvo = $(a.dataset.ir); if(!alvo) return;
     alvo.scrollIntoView({behavior:'smooth', block:'start'});
     const foco = alvo.querySelector('input:not([type=file]), select, textarea, .chip, .seletor-foto, .botao');
     if(foco) setTimeout(() => foco.focus({preventScroll:true}), 400);
   });
   ['input','change','click'].forEach(ev => document.addEventListener(ev, () => setTimeout(atualizarResumo, 0)));
 
-  /* ---------- Envio (MUDANÇA 9) ---------- */
+  /* ---------- Envio (MUDANÇAS 9 e 16) ---------- */
   function limparErros(){
     document.querySelectorAll('.campo.invalido').forEach(c => c.classList.remove('invalido'));
     $('#resumo-erros').classList.remove('visivel');
   }
-  ['#quantidade'].forEach(id => $(id).addEventListener('input', e => e.target.closest('.campo').classList.remove('invalido')));
+  function validar(){
+    const erros = [], marcarErro = (id, texto) => { const c = $('#' + id); if(c) c.classList.add('invalido'); erros.push(['#' + id, texto]); };
+    const r = reg;
+    if(!$('#data').value) marcarErro('campo-data', 'Informe a data e a hora');
+    if(!r.atividade) marcarErro('campo-acao', 'Escolha a atividade');
+    if((r.atividade === 'Preparo' || r.atividade === 'Distribuição') && !r.refeicao) marcarErro('campo-refeicao', 'Escolha a refeição');
+    if(r.atividade === 'Preparo' && r.refeicao){
+      if(!r.prato) marcarErro('campo-prato', 'Escolha o prato principal');
+      else {
+        if(!(Number(campos.quantidade) > 0)) marcarErro('campo-quantidade', 'Informe a quantidade');
+        if(!campos.cardapio.trim()) marcarErro('campo-cardapio', 'Informe o cardápio completo');
+      }
+    }
+    if(r.atividade === 'Distribuição' && r.refeicao){
+      if(!(Number(campos.quantidade) > 0)) marcarErro('campo-quantidade', 'Informe as refeições ofertadas');
+      if(!r.local) marcarErro('campo-local', 'Escolha onde ocorreu a distribuição');
+      else if(r.local !== LOCAIS[0] && !campos.outros.trim()) marcarErro('campo-outros', 'Informe os outros locais');
+    }
+    if(r.atividade === 'Recebimento PAA'){
+      if(!r.alimento) marcarErro('campo-alimento', 'Escolha o alimento recebido');
+      else if(!(Number(campos.quantidade) > 0)) marcarErro('campo-quantidade', 'Informe a quantidade');
+    }
+    if(r.atividade.startsWith('Registro')){
+      if(!r.tipo) marcarErro('campo-tipo', 'Escolha o tipo');
+      else if(!r.item) marcarErro('campo-item', 'Escolha uma opção');
+    }
+    if(!campoFoto.classList.contains('com-foto')) marcarErro('campo-foto', 'Adicione a foto da atividade');
+    return erros;
+  }
 
   $('#enviar').addEventListener('click', async () => {
     limparErros();
-    const erros = [];
-    if(!escolhido('acao')){ $('#campo-acao').classList.add('invalido'); erros.push(['#campo-acao','Escolha a atividade']); }
-    if(!escolhido('refeicao')){ $('#campo-refeicao').classList.add('invalido'); erros.push(['#campo-refeicao','Escolha a refeição']); }
-    if(!$('#quantidade').value){ $('#campo-quantidade').classList.add('invalido'); erros.push(['#campo-quantidade','Informe a quantidade']); }
-    if(!campoFoto.classList.contains('com-foto')){ campoFoto.classList.add('invalido'); erros.push(['#sec-foto','Adicione a foto da atividade']); }
+    const erros = validar();
     // A localização é conferida por último. Sem posição, não se fala em distância.
     if(erros.length === 0 && estadoLocal !== 'ok'){
       const textoLocal = {obtendo:'Aguarde a localização ser obtida', fora:'Você precisa estar na sua cozinha',
@@ -817,18 +1787,66 @@
       if(!ok){ $('#msg-local').scrollIntoView({block:'center'}); return; }
     }
     b.disabled = true; b.textContent = 'Enviando…';
-    setTimeout(() => {
-      b.disabled = false; b.textContent = 'Enviar';
-      const cozinha = COZINHA.nome;
-      $('#sucesso-texto').textContent = $('#classificacao b').textContent + ' · ' + escolhido('refeicao') + ' · ' + cozinha;
-      $('#app').classList.add('enviado'); window.scrollTo(0,0);
-    }, 1200);
+    const r = reg, cam = caminho(), f = fraseDoCaminho(cam);
+    const [dia, hora] = $('#data').value.split('T');
+    const registro = {
+      cozinha_id: COZINHA.id, cozinha: COZINHA.nome, usuario: 'andre.constantino',
+      data_atividade: dia, hora_atividade: hora,
+      atividade: r.atividade, refeicao: r.refeicao || '',
+      frase: cam.join(' '), id_tipo_acao: f ? f[0] : '', classificacao: f ? CATALOGO.classes[f[1]] : '',
+      item: r.atividade === 'Preparo' ? semUnidade(r.prato) : (r.atividade === 'Recebimento PAA' ? r.alimento : (r.item || '')),
+      quantidade: campos.quantidade,
+      unidade: r.atividade === 'Preparo' ? (unidadeDe(r.prato) || 'kg') : (r.atividade === 'Distribuição' ? 'refeições' : (r.atividade === 'Recebimento PAA' ? 'kg' : '')),
+      cardapio: campos.cardapio.trim(), local_distribuicao: r.local || '', outros_locais: campos.outros.trim(),
+      descricao: campos.descricao.trim(),
+      latitude: posicao ? posicao.lat : '', longitude: posicao ? posicao.lng : '', precisao_m: posicao ? Math.round(posicao.acc) : ''
+    };
+    let resultado;
+    try { resultado = await REGISTROS.registrar(registro, fotoAtual); } catch(e) { resultado = {ok:false, erro:e.message}; }
+    b.disabled = false; b.textContent = 'Enviar';
+    if(!resultado || !resultado.ok){
+      $('#lista-erros').innerHTML = `<li>Não foi possível salvar o registro de teste${resultado && resultado.erro ? ' (' + esc(resultado.erro) + ')' : ''}. Tente de novo.</li>`;
+      $('#resumo-erros').classList.add('visivel'); $('#resumo-erros').scrollIntoView({block:'center'});
+      return;
+    }
+    mostrarSucesso(registro);
   });
-  $('#novo').addEventListener('click', () => { $('#app').classList.remove('enviado'); marcar('acao',''); marcar('refeicao',''); $('#quantidade').value=''; $('#obs').value=''; removerFoto(); });
+
+  function mostrarSucesso(x){
+    const partes = [x.classificacao || x.atividade, x.refeicao, x.item].filter(Boolean);
+    $('#sucesso-texto').textContent = partes.join(' · ') + ' · ' + COZINHA.nome;
+    $('#sucesso-onde').textContent = REGISTROS.modo === 'planilha' ? 'Salvo na planilha do protótipo.' : 'Salvo neste navegador (modo local do protótipo).';
+    let proximo = '';
+    if(x.atividade === 'Preparo' || x.atividade === 'Distribuição'){
+      const outra = x.atividade === 'Preparo' ? 'Distribuição' : 'Preparo';
+      const jaTem = registrosDia.some(y => y.atividade === outra && y.refeicao === x.refeicao);
+      const ref = x.refeicao.toLowerCase();
+      proximo = jaTem
+        ? `<p class="proximo">O ${ref} deste dia já tem preparo e distribuição.</p>`
+        : `<p class="proximo">Falta registrar ${outra === 'Distribuição' ? 'a distribuição' : 'o preparo'} do ${ref} deste dia.</p>
+           <button type="button" class="botao cheio" data-proximo="${outra}" data-refeicao="${esc(x.refeicao)}">Registrar ${outra === 'Distribuição' ? 'a distribuição' : 'o preparo'} do ${ref}</button>`;
+    }
+    $('#sucesso-proximo').innerHTML = proximo;
+    $('#app').classList.add('enviado'); window.scrollTo(0,0);
+  }
+  function novoRegistro(atividade = '', refeicao = ''){
+    $('#app').classList.remove('enviado');
+    removerFoto(); limparErros();
+    if(atividade) escolherAtividade(atividade, refeicao);
+    else { Object.keys(reg).forEach(k => reg[k] = ''); Object.keys(campos).forEach(k => campos[k] = '');
+           document.querySelectorAll('#chips-atividade .chip').forEach(c => c.setAttribute('aria-pressed', 'false')); desenharArea(); }
+    carregarDia();
+    window.scrollTo(0,0);
+  }
+  $('#novo').addEventListener('click', () => novoRegistro());
+  $('#sucesso-proximo').addEventListener('click', e => {
+    const b = e.target.closest('[data-proximo]'); if(b) novoRegistro(b.dataset.proximo, b.dataset.refeicao);
+  });
 
   /* Ao abrir a página, a captura já começa. */
   capturar();
-  atualizarResumo();
+  desenharArea();
+  carregarDia();
 })();
 </script>
 </body>

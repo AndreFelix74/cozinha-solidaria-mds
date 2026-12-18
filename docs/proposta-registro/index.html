@@ -37,6 +37,7 @@
     --corpo:system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   }
   *{box-sizing:border-box}
+  [hidden]{display:none !important}
   html{scroll-behavior:smooth}
   body{margin:0;background:#3b2a4a;font-family:var(--corpo);color:var(--texto);font-size:17px;line-height:1.45}
   .app{max-width:480px;margin:0 auto;background:var(--fundo);min-height:100vh;position:relative}
@@ -377,7 +378,7 @@
 
   <!-- Faixa explicativa: só existe no protótipo -->
   <div class="intro">
-    <b>Protótipo de leiaute.</b> O GPS e o mapa são reais; nada é enviado. Todos os acessos usam a Cozinha de Teste do MDS. Toque em <b>Mostrar notas</b> para ver as explicações numeradas de cada mudança.
+    <b>Protótipo de leiaute — versão A, com nova forma de seleção.</b> Compare com a <a href="../proposta-registro-menu-frases/" style="color:#fff7b3">versão B (menu de frases mantido)</a>. O GPS e o mapa são reais; nada é enviado. Todos os acessos usam a Cozinha de Teste do MDS. Toque em <b>Mostrar notas</b> para ver as explicações numeradas de cada mudança.
     Use o botão <b>Simular cenários</b> para ver os estados da localização e da foto.<br>
     <button type="button" id="alternar-notas">Mostrar notas</button>
   </div>

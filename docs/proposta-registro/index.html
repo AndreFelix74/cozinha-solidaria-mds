@@ -16,6 +16,7 @@
   Mudanças propostas (numeradas também nas notas amarelas da página):
    1. Cabeçalho compacto: logo, nome e menu. A faixa da Fundacentro vai para o rodapé.
    2. Faixa de situação da localização, fixa no topo, desde a abertura da página.
+  12. Cozinha vinda do login, sem seleção (regra confirmada pela Rebeca).
    3. Ordem: cozinha → registro → foto → conferência e envio. O mapa fica abaixo do botão "Enviar".
    4. Classificação da atividade como texto informativo, não com cara de botão.
    5. Rótulos fixos acima de cada campo (o placeholder some ao digitar).
@@ -85,6 +86,7 @@
   .campo.invalido .chips .chip{border-color:var(--erro)}
   .classificacao.pendente{border-left-color:var(--borda);background:#f5f2ee;color:var(--suave)}
 
+  .alfinete{background:none;border:0}
   .cozinha-escolhida{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--ok-fundo);
     border-radius:10px;padding:10px 12px;font-weight:700}
 
@@ -230,14 +232,11 @@
       <!-- Seção: cozinha -->
       <section class="secao sec-cozinha" id="sec-cozinha">
         <h2><span class="n">1</span>Sua cozinha</h2>
+        <div class="nota"><b>12</b> A cozinha vem do login: cada pessoa só registra para a cozinha vinculada ao seu cadastro. Por isso não há seleção, só a informação.</div>
         <div class="campo" id="campo-cozinha">
-          <label for="cozinha">Cozinha onde a atividade aconteceu</label>
-          <select id="cozinha">
-            <option value="">Selecione a sua cozinha</option>
-            <option value="teste" selected>Cozinha de Teste</option>
-            <option value="outra">Cozinha Comunitária Exemplo</option>
-          </select>
-          <p class="msg-campo">Escolha a cozinha antes de enviar.</p>
+          <span class="rotulo">Cozinha vinculada ao seu cadastro</span>
+          <div class="cozinha-escolhida"><span id="nome-cozinha">Cozinha de Teste (MDS)</span></div>
+          <p class="ajuda">Se esta não é a sua cozinha, fale com a sua entidade gestora.</p>
         </div>
       </section>
 
@@ -378,7 +377,7 @@
 
   <!-- Faixa explicativa: só existe no protótipo -->
   <div class="intro">
-    <b>Protótipo de leiaute.</b> O GPS e o mapa são reais; nada é enviado. A "Cozinha de Teste" fica onde você abriu a página. Toque em <b>Mostrar notas</b> para ver as explicações numeradas de cada mudança.
+    <b>Protótipo de leiaute.</b> O GPS e o mapa são reais; nada é enviado. Todos os acessos usam a Cozinha de Teste do MDS. Toque em <b>Mostrar notas</b> para ver as explicações numeradas de cada mudança.
     Use o botão <b>Simular cenários</b> para ver os estados da localização e da foto.<br>
     <button type="button" id="alternar-notas">Mostrar notas</button>
   </div>
@@ -426,7 +425,7 @@
     <section data-ajuda="fora">
       <p><b>O registro só pode ser feito na cozinha.</b></p>
       <ol>
-        <li>Confira se a cozinha escolhida na etapa 1 é a certa.</li>
+        <li>O registro vale só para a cozinha vinculada ao seu cadastro. Se ela estiver errada, fale com a sua entidade gestora.</li>
         <li>Se você está na cozinha, toque em <b>Atualizar localização</b>: a primeira leitura do GPS às vezes vem deslocada.</li>
         <li>Se o problema continuar, fale com a sua entidade gestora.</li>
       </ol>
@@ -525,8 +524,7 @@
   /* ---------- Localização (MUDANÇAS 2, 7 e 8) — GPS e mapa reais ----------
      Captura: { enableHighAccuracy:true, timeout:20000, maximumAge:30000 }; se der código 2 ou 3,
      uma segunda tentativa com enableHighAccuracy:false. Código 1 (permissão negada) não repete.
-     No protótipo, a "Cozinha de Teste" fica onde a página obteve a primeira posição; a
-     "Cozinha Comunitária Exemplo" fica na Esplanada dos Ministérios, para demonstrar a distância. */
+     A cozinha vem do login (vínculo no backend). No protótipo, todos usam a Cozinha de Teste do MDS. */
   const CONFIG = {
     RAIO_COZINHA_M: 200,          // DECISÃO PENDENTE: distância máxima aceita entre a pessoa e a cozinha
     PRECISAO_MAXIMA_M: 500,       // acima disso, a posição é tratada como "imprecisa"
@@ -536,11 +534,7 @@
       {enableHighAccuracy:false, timeout:10000, maximumAge:30000}
     ]
   };
-  const COZINHAS = {
-    teste: {nome:'Cozinha de Teste', pos:null},
-    outra: {nome:'Cozinha Comunitária Exemplo', pos:[-15.7997, -47.8641]}
-  };
-  const POS_PADRAO = [-15.8160, -47.8911]; // usada só na simulação, se ainda não houver posição real
+  const COZINHA = {nome:'Cozinha de Teste (MDS)', pos:[-15.799364216255213, -47.87162709477933]};   // na versão real, vem do login
 
   let estadoLocal = 'obtendo', posicao = null, simulado = false, capturaAtual = 0, ultimoErro = null;
 
@@ -551,17 +545,19 @@
     const h = Math.sin(dLat/2)**2 + Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dLng/2)**2;
     return 2 * R * Math.asin(Math.sqrt(h));
   }
-  const cozinhaAtual = () => COZINHAS[$('#cozinha').value] || null;
 
   /* ---- Mapa (Leaflet). Sem conexão com o servidor do mapa, mostra só os dados. ---- */
-  let mapa = null, camadas = null;
+  let mapa = null, camadas = null, ALFINETE = null;
   function prepararMapa(){
     if(mapa || !window.L) return !!mapa;
+    /* Alfinete da cozinha em SVG (sem depender das imagens do Leaflet); a pessoa é o ponto azul. */
+    ALFINETE = L.divIcon({className:'alfinete', iconSize:[30,40], iconAnchor:[15,39],
+      html:'<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 39C15 39 2 23 2 14a13 13 0 0 1 26 0c0 9-13 25-13 25z" fill="#347d5a" stroke="#fff" stroke-width="2"/><path d="M9 17 15 11l6 6v5H9z" fill="#fff"/></svg>'});
     mapa = L.map('mapa-real', {zoomControl:true, attributionControl:true});
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
       {maxZoom:19, attribution:'&copy; OpenStreetMap'}).addTo(mapa);
     camadas = L.layerGroup().addTo(mapa);
-    mapa.setView(POS_PADRAO, 15);
+    mapa.setView(COZINHA.pos, 16);
     return true;
   }
   function desenharMapa(){
@@ -573,11 +569,10 @@
     const voce = [posicao.lat, posicao.lng], limites = [voce];
     L.circle(voce, {radius:posicao.acc, color:'#2f5f8a', weight:1.5, fillColor:'#2f5f8a', fillOpacity:.15}).addTo(camadas);
     L.circleMarker(voce, {radius:8, color:'#fff', weight:3, fillColor:'#2f78c4', fillOpacity:1}).addTo(camadas).bindTooltip('Você');
-    const c = cozinhaAtual(), posCozinha = c && (c.pos || (simulado ? POS_PADRAO : null));
-    if(posCozinha){
-      L.circle(posCozinha, {radius:CONFIG.RAIO_COZINHA_M, color:'#347d5a', weight:1.5, dashArray:'5 5', fill:false}).addTo(camadas);
-      L.circleMarker(posCozinha, {radius:9, color:'#fff', weight:3, fillColor:'#347d5a', fillOpacity:1}).addTo(camadas).bindTooltip(c.nome);
-      limites.push(posCozinha);
+    {
+      L.circle(COZINHA.pos, {radius:CONFIG.RAIO_COZINHA_M, color:'#347d5a', weight:1.5, dashArray:'5 5', fill:false}).addTo(camadas);
+      L.marker(COZINHA.pos, {icon:ALFINETE, title:COZINHA.nome, zIndexOffset:-100}).addTo(camadas).bindTooltip(COZINHA.nome, {direction:'top', offset:[0,-34]});
+      limites.push(COZINHA.pos);
     }
     const caixa = L.latLngBounds(limites).pad(0.3);
     const raio = Math.min(posicao.acc, 3000);
@@ -607,22 +602,20 @@
 
   /* ---- Textos de cada situação ---- */
   const mensagens = {
-    semcozinha: {tipo:'aviso', titulo:'Escolha a cozinha', texto:'Com a cozinha escolhida, conferimos se você está nela.', trocar:true, rotuloTrocar:'Escolher cozinha'},
     imprecisa: {tipo:'aviso', titulo:'Localização imprecisa', texto:'', tentar:true, ajuda:'imprecisa'},
-    fora: {tipo:'erro', titulo:'', texto:'O registro só pode ser feito na cozinha escolhida. Se você está lá, atualize a localização.', tentar:true, rotuloTentar:'Atualizar localização', trocar:true, ajuda:'fora'},
+    fora: {tipo:'erro', titulo:'', texto:'O registro só pode ser feito na cozinha vinculada ao seu cadastro. Se você está lá, atualize a localização.', tentar:true, rotuloTentar:'Atualizar localização', ajuda:'fora'},
     negada: {tipo:'erro', titulo:'A localização está bloqueada para este site', texto:'Sem a localização, o registro não pode ser enviado. Libere a permissão no navegador.', tentar:true, ajuda:'negada'},
     indisponivel: {tipo:'erro', titulo:'Não conseguimos sua localização', texto:'O GPS do celular parece desligado ou sem permissão para o navegador.', tentar:true, ajuda:'indisponivel'},
     tempo: {tipo:'aviso', titulo:'O GPS demorou para responder', texto:'Chegue perto de uma janela ou porta e tente de novo. Seus dados preenchidos continuam aqui.', tentar:true, ajuda:'tempo'}
   };
-  const classes = {obtendo:'s-obtendo', ok:'s-ok', semcozinha:'s-aviso', imprecisa:'s-aviso', fora:'s-erro', negada:'s-erro', indisponivel:'s-erro', tempo:'s-aviso'};
+  const classes = {obtendo:'s-obtendo', ok:'s-ok', imprecisa:'s-aviso', fora:'s-erro', negada:'s-erro', indisponivel:'s-erro', tempo:'s-aviso'};
 
   function mostrar(nome, extra = {}){
     estadoLocal = nome;
-    const c = cozinhaAtual();
+    const c = COZINHA;
     const topo = {
       obtendo: 'Obtendo sua localização…',
-      ok: 'Localização confirmada na ' + (c ? c.nome : 'cozinha'),
-      semcozinha: 'Localização obtida: escolha a cozinha',
+      ok: 'Localização confirmada na ' + c.nome,
       imprecisa: 'Localização imprecisa: ative o local exato',
       fora: 'Você está a ' + (extra.dist ? fmtDist(extra.dist) : '?') + ' da cozinha',
       negada: 'Localização bloqueada neste site',
@@ -642,14 +635,13 @@
       div.className = 'mensagem ' + m.tipo;
       div.innerHTML = `<h3>${m.titulo}</h3><p>${m.texto}</p><div class="acoes">` +
         (m.tentar ? `<button type="button" class="botao cheio" data-acao="tentar">${m.rotuloTentar||'Tentar de novo'}</button>` : '') +
-        (m.trocar ? `<button type="button" class="botao" data-acao="trocar">${m.rotuloTrocar||'Trocar cozinha'}</button>` : '') +
         (posicao ? `<button type="button" class="link-ajuda" data-acao="ver">Ver no mapa</button>` : '') +
         (m.ajuda ? `<button type="button" class="link-ajuda" data-acao="ajuda" data-ajuda="${m.ajuda}">Como resolver</button>` : '') + `</div>`;
       caixa.appendChild(div);
     }
     // Dados abaixo do mapa
     $('#d-precisao').textContent = posicao ? '±' + fmtDist(posicao.acc) : '—';
-    $('#d-distancia').textContent = posicao && c && (c.pos || simulado) ? fmtDist(distancia([posicao.lat, posicao.lng], c.pos || POS_PADRAO)) + ' (limite: ' + fmtDist(CONFIG.RAIO_COZINHA_M) + ')' : '—';
+    $('#d-distancia').textContent = posicao ? fmtDist(distancia([posicao.lat, posicao.lng], c.pos)) + ' (limite: ' + fmtDist(CONFIG.RAIO_COZINHA_M) + ')' : '—';
     $('#d-tempo').textContent = posicao && posicao.ms != null ? (posicao.ms/1000).toFixed(1).replace('.', ',') + ' s' : (ultimoErro ? 'erro ' + ultimoErro : '—');
     $('#d-origem').textContent = simulado ? 'simulação' : (posicao ? 'GPS do aparelho' : '—');
     if(!posicao) $('#d-endereco').textContent = '—';
@@ -658,14 +650,11 @@
     if(typeof atualizarResumo === 'function') atualizarResumo();
   }
 
-  /* Confere a posição atual contra a cozinha escolhida. */
+  /* Confere a posição atual contra a cozinha do login. */
   function avaliar(){
     if(!posicao) return;
-    const c = cozinhaAtual();
-    if(c && !c.pos && !simulado) c.pos = [posicao.lat, posicao.lng];       // protótipo: cozinha de teste onde você está
     if(posicao.acc > CONFIG.PRECISAO_MAXIMA_M) return mostrar('imprecisa');
-    if(!c) return mostrar('semcozinha');
-    const d = distancia([posicao.lat, posicao.lng], c.pos || POS_PADRAO);
+    const d = distancia([posicao.lat, posicao.lng], COZINHA.pos);
     // tolerância: aceita se o círculo de precisão alcança o raio da cozinha
     if(d - posicao.acc > CONFIG.RAIO_COZINHA_M) return mostrar('fora', {dist:d});
     mostrar('ok');
@@ -709,7 +698,7 @@
   /* Simulação: alimenta o mesmo fluxo com posições e erros falsos. */
   function simular(nome){
     capturaAtual++; simulado = true;
-    const c = cozinhaAtual(), base = (c && c.pos) || POS_PADRAO;
+    const base = COZINHA.pos;
     const desloca = (m, ang) => [base[0] + (m * Math.cos(ang)) / 111320, base[1] + (m * Math.sin(ang)) / (111320 * Math.cos(base[0] * Math.PI / 180))];
     if(nome === 'obtendo'){ posicao = null; ultimoErro = null; return mostrar('obtendo'); }
     if(['negada','indisponivel','tempo'].includes(nome)){ posicao = null; ultimoErro = {negada:1, indisponivel:2, tempo:3}[nome]; return mostrar(nome); }
@@ -718,13 +707,11 @@
     ultimoErro = null; avaliar(); buscarEndereco(posicao.lat, posicao.lng);
   }
 
-  $('#cozinha').addEventListener('change', () => { if(posicao) avaliar(); });
 
   $('#msg-local').addEventListener('click', e => {
     const b = e.target.closest('[data-acao]'); if(!b) return;
     if(b.dataset.acao === 'tentar') capturar(true);
     if(b.dataset.acao === 'ver') $('#mapa-detalhe').scrollIntoView({behavior:'smooth'});
-    if(b.dataset.acao === 'trocar') { $('#campo-cozinha').scrollIntoView({behavior:'smooth'}); setTimeout(() => $('#cozinha').focus(), 400); }
     if(b.dataset.acao === 'ajuda') abrirAjuda(b.dataset.ajuda);
   });
   $('#atualizar-local').addEventListener('click', () => capturar(true));
@@ -743,8 +730,8 @@
   $('#sim-real').addEventListener('click', () => { fechar($('#simulador')); capturar(true); });
   $('#sim-foto').addEventListener('click', () => mostrarFoto(fotoExemplo));
   $('#sim-sem-foto').addEventListener('click', removerFoto);
-  $('#sim-vazio').addEventListener('click', () => { marcar('acao',''); marcar('refeicao',''); $('#cozinha').value=''; $('#quantidade').value=''; removerFoto(); limparErros(); });
-  $('#sim-preenchido').addEventListener('click', () => { marcar('acao','Preparo'); marcar('refeicao','Almoço'); $('#cozinha').value='teste'; $('#quantidade').value='10'; mostrarFoto(fotoExemplo); simular('ok'); limparErros(); });
+  $('#sim-vazio').addEventListener('click', () => { marcar('acao',''); marcar('refeicao',''); $('#quantidade').value=''; removerFoto(); limparErros(); });
+  $('#sim-preenchido').addEventListener('click', () => { marcar('acao','Preparo'); marcar('refeicao','Almoço'); $('#quantidade').value='10'; mostrarFoto(fotoExemplo); simular('ok'); limparErros(); });
 
   /* ---------- Notas ---------- */
   $('#alternar-notas').addEventListener('click', e => {
@@ -756,7 +743,7 @@
   /* ---------- Resumo do registro (MUDANÇA 11) ---------- */
   function atualizarResumo(){
     const acao = escolhido('acao'), refeicao = escolhido('refeicao');
-    const coz = $('#cozinha').value ? $('#cozinha').selectedOptions[0].textContent : '';
+    const coz = COZINHA.nome;
     const d = $('#data').value ? new Date($('#data').value) : null;
     const quando = d ? d.toLocaleDateString('pt-BR') + ', ' + d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) : '';
     const qtd = $('#quantidade').value;
@@ -764,7 +751,7 @@
     let oQue = '';
     if(acao && qtd) oQue = acao === 'Preparo' ? `${qtd.replace('.',',')} ${unid} de ${$('#item').value.toLowerCase()}` : `${qtd} ${unid}`;
     const local = {ok:'Confirmada na cozinha', obtendo:'Obtendo…', fora:'Fora da cozinha', imprecisa:'Imprecisa',
-                   negada:'Bloqueada', indisponivel:'Indisponível', tempo:'Não obtida', semcozinha:'Escolha a cozinha'}[estadoLocal];
+                   negada:'Bloqueada', indisponivel:'Indisponível', tempo:'Não obtida'}[estadoLocal];
     const linhas = [
       ['Cozinha', coz, '#campo-cozinha', 'Escolher'],
       ['Data e hora', quando, '#campo-data', 'Informar'],
@@ -798,21 +785,20 @@
     document.querySelectorAll('.campo.invalido').forEach(c => c.classList.remove('invalido'));
     $('#resumo-erros').classList.remove('visivel');
   }
-  ['#cozinha','#quantidade'].forEach(id => $(id).addEventListener('input', e => e.target.closest('.campo').classList.remove('invalido')));
+  ['#quantidade'].forEach(id => $(id).addEventListener('input', e => e.target.closest('.campo').classList.remove('invalido')));
 
   $('#enviar').addEventListener('click', async () => {
     limparErros();
     const erros = [];
-    if(!$('#cozinha').value){ $('#campo-cozinha').classList.add('invalido'); erros.push(['#sec-cozinha','Escolha a cozinha']); }
     if(!escolhido('acao')){ $('#campo-acao').classList.add('invalido'); erros.push(['#campo-acao','Escolha a atividade']); }
     if(!escolhido('refeicao')){ $('#campo-refeicao').classList.add('invalido'); erros.push(['#campo-refeicao','Escolha a refeição']); }
     if(!$('#quantidade').value){ $('#campo-quantidade').classList.add('invalido'); erros.push(['#campo-quantidade','Informe a quantidade']); }
     if(!campoFoto.classList.contains('com-foto')){ campoFoto.classList.add('invalido'); erros.push(['#sec-foto','Adicione a foto da atividade']); }
     // A localização é conferida por último. Sem posição, não se fala em distância.
     if(erros.length === 0 && estadoLocal !== 'ok'){
-      const textoLocal = {obtendo:'Aguarde a localização ser obtida', fora:'Você precisa estar na cozinha escolhida',
+      const textoLocal = {obtendo:'Aguarde a localização ser obtida', fora:'Você precisa estar na sua cozinha',
         imprecisa:'Ative a localização precisa', negada:'Libere a localização no navegador',
-        indisponivel:'Ligue a localização do celular', tempo:'Tente obter a localização de novo', semcozinha:'Escolha a cozinha'}[estadoLocal];
+        indisponivel:'Ligue a localização do celular', tempo:'Tente obter a localização de novo'}[estadoLocal];
       erros.push(['#msg-local', textoLocal]);
     }
     if(erros.length){
@@ -832,7 +818,7 @@
     b.disabled = true; b.textContent = 'Enviando…';
     setTimeout(() => {
       b.disabled = false; b.textContent = 'Enviar';
-      const cozinha = $('#cozinha').selectedOptions[0].textContent;
+      const cozinha = COZINHA.nome;
       $('#sucesso-texto').textContent = $('#classificacao b').textContent + ' · ' + escolhido('refeicao') + ' · ' + cozinha;
       $('#app').classList.add('enviado'); window.scrollTo(0,0);
     }, 1200);

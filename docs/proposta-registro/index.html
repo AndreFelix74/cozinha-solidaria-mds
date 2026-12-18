@@ -79,6 +79,8 @@
   .campo.invalido input,.campo.invalido select{border-color:var(--erro);background:#fffafa}
   .msg-campo{display:none;color:var(--erro);font-size:14px;font-weight:600;margin:6px 0 0}
   .campo.invalido .msg-campo{display:block}
+  .campo.invalido .chips .chip{border-color:var(--erro)}
+  .classificacao.pendente{border-left-color:var(--borda);background:#f5f2ee;color:var(--suave)}
 
   .cozinha-escolhida{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--ok-fundo);
     border-radius:10px;padding:10px 12px;font-weight:700}
@@ -219,28 +221,30 @@
       <!-- Seção: registro -->
       <section class="secao sec-registro" id="sec-registro">
         <h2><span class="n">2</span>Faça seu registro</h2>
-        <div class="nota"><b>5</b> Todo campo tem rótulo fixo acima. Hoje, o segundo campo não mostra o que é depois de preenchido.</div>
+        <div class="nota"><b>5</b> Todo campo tem rótulo fixo acima. Hoje, o segundo campo não mostra o que é depois de preenchido. Atividade e refeição começam sem marcação, para evitar envio com a opção errada por descuido.</div>
 
         <div class="campo">
           <label for="data">Data e hora da atividade</label>
           <input type="datetime-local" id="data">
         </div>
 
-        <div class="campo">
+        <div class="campo" id="campo-acao">
           <span class="rotulo" id="rot-acao">Atividade</span>
           <div class="chips" role="group" aria-labelledby="rot-acao" data-grupo="acao">
-            <button type="button" class="chip" aria-pressed="true" data-valor="Preparo">Preparo</button>
+            <button type="button" class="chip" aria-pressed="false" data-valor="Preparo">Preparo</button>
             <button type="button" class="chip" aria-pressed="false" data-valor="Distribuição">Distribuição</button>
           </div>
+          <p class="msg-campo">Escolha a atividade.</p>
         </div>
 
-        <div class="campo">
+        <div class="campo" id="campo-refeicao">
           <span class="rotulo" id="rot-refeicao">Refeição</span>
           <div class="chips" role="group" aria-labelledby="rot-refeicao" data-grupo="refeicao">
             <button type="button" class="chip" aria-pressed="false" data-valor="Café da manhã">Café da manhã</button>
-            <button type="button" class="chip" aria-pressed="true" data-valor="Almoço">Almoço</button>
+            <button type="button" class="chip" aria-pressed="false" data-valor="Almoço">Almoço</button>
             <button type="button" class="chip" aria-pressed="false" data-valor="Jantar">Jantar</button>
           </div>
+          <p class="msg-campo">Escolha a refeição.</p>
         </div>
 
         <div class="campo" id="campo-item">
@@ -454,18 +458,30 @@
     grupo.addEventListener('click', e => {
       const chip = e.target.closest('.chip'); if(!chip) return;
       grupo.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === chip));
+      grupo.closest('.campo').classList.remove('invalido');
       atualizarClassificacao();
     });
   });
   const escolhido = g => (document.querySelector(`[data-grupo="${g}"] [aria-pressed="true"]`)||{}).dataset?.valor || '';
 
   function atualizarClassificacao(){
-    const acao = escolhido('acao'), item = $('#item').value;
+    const acao = escolhido('acao'), item = $('#item').value, c = $('#classificacao');
+    c.classList.toggle('pendente', !acao);
+    if(!acao){
+      c.textContent = 'A classificação aparece depois que você escolher a atividade.';
+      $('#unidade').textContent = ''; $('#rot-quantidade').textContent = 'Quantidade';
+      $('#campo-item').style.display = 'none';
+      return;
+    }
     const preparo = acao === 'Preparo';
-    $('#classificacao').innerHTML = 'Classificação: <b>' + (preparo ? 'Preparo de refeições' : 'Distribuição de refeições') + '</b>';
+    c.innerHTML = 'Classificação: <b>' + (preparo ? 'Preparo de refeições' : 'Distribuição de refeições') + '</b>';
     $('#unidade').textContent = preparo ? 'kg' : 'refeições';
     $('#rot-quantidade').textContent = preparo ? 'Quantidade de ' + item.toLowerCase() : 'Refeições distribuídas';
     $('#campo-item').style.display = preparo ? '' : 'none';
+  }
+  function marcar(grupo, valor){
+    document.querySelectorAll(`[data-grupo="${grupo}"] .chip`).forEach(c => c.setAttribute('aria-pressed', c.dataset.valor === valor));
+    atualizarClassificacao();
   }
   $('#item').addEventListener('change', atualizarClassificacao);
   atualizarClassificacao();
@@ -558,8 +574,8 @@
   $('#sim-local').addEventListener('click', e => { const c = e.target.closest('.chip'); if(c){ clearTimeout(timer); setLocal(c.dataset.estado); } });
   $('#sim-foto').addEventListener('click', () => mostrarFoto(fotoExemplo));
   $('#sim-sem-foto').addEventListener('click', removerFoto);
-  $('#sim-vazio').addEventListener('click', () => { $('#cozinha').value=''; $('#quantidade').value=''; removerFoto(); limparErros(); });
-  $('#sim-preenchido').addEventListener('click', () => { $('#cozinha').value='teste'; $('#quantidade').value='10'; mostrarFoto(fotoExemplo); clearTimeout(timer); setLocal('ok'); limparErros(); });
+  $('#sim-vazio').addEventListener('click', () => { marcar('acao',''); marcar('refeicao',''); $('#cozinha').value=''; $('#quantidade').value=''; removerFoto(); limparErros(); });
+  $('#sim-preenchido').addEventListener('click', () => { marcar('acao','Preparo'); marcar('refeicao','Almoço'); $('#cozinha').value='teste'; $('#quantidade').value='10'; mostrarFoto(fotoExemplo); clearTimeout(timer); setLocal('ok'); limparErros(); });
 
   /* ---------- Notas ---------- */
   $('#alternar-notas').addEventListener('click', e => {
@@ -579,6 +595,8 @@
     limparErros();
     const erros = [];
     if(!$('#cozinha').value){ $('#campo-cozinha').classList.add('invalido'); erros.push(['#sec-cozinha','Escolha a cozinha']); }
+    if(!escolhido('acao')){ $('#campo-acao').classList.add('invalido'); erros.push(['#campo-acao','Escolha a atividade']); }
+    if(!escolhido('refeicao')){ $('#campo-refeicao').classList.add('invalido'); erros.push(['#campo-refeicao','Escolha a refeição']); }
     if(!$('#quantidade').value){ $('#campo-quantidade').classList.add('invalido'); erros.push(['#campo-quantidade','Informe a quantidade']); }
     if(!campoFoto.classList.contains('com-foto')){ campoFoto.classList.add('invalido'); erros.push(['#sec-foto','Adicione a foto da atividade']); }
     // A localização é conferida por último. Sem posição, não se fala em distância.
@@ -602,7 +620,7 @@
       $('#app').classList.add('enviado'); window.scrollTo(0,0);
     }, 1200);
   });
-  $('#novo').addEventListener('click', () => { $('#app').classList.remove('enviado'); $('#quantidade').value=''; $('#obs').value=''; removerFoto(); });
+  $('#novo').addEventListener('click', () => { $('#app').classList.remove('enviado'); marcar('acao',''); marcar('refeicao',''); $('#quantidade').value=''; $('#obs').value=''; removerFoto(); });
 
   /* Ao abrir a página, a captura já começa. */
   obter('ok');

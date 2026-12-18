@@ -26,3 +26,19 @@
 .ajuste-linha dd a { color: #fff; text-decoration: none; }
 .ajuste-linha dd a::after { content: " ›"; color: #FF9D00; }
 .ajuste-linha dd.falta a { color: #FFD27A; text-decoration: underline; }
+
+/* 6. Mensagens na página (no lugar dos alert) */
+.ajuste-mensagem { position: relative; margin: 0 0 16px; padding: 12px 40px 12px 14px; border-left: 6px solid; color: #2a1f33; background: #fff; box-shadow: 0 0 3px rgba(0,0,0,.4); font-size: 16px; line-height: 1.4; }
+.ajuste-mensagem:focus { outline: 3px solid #FF9D00; }
+.ajuste-mensagem strong { display: block; font-size: 18px; margin-bottom: 4px; }
+.ajuste-mensagem p { margin: 0 0 10px; }
+.ajuste-mensagem p:last-child { margin-bottom: 0; }
+.ajuste-erro  { border-color: #b3261e; background: #fdecea; }
+.ajuste-aviso { border-color: #FF9D00; background: #fff3d6; }
+.ajuste-ok    { border-color: #337C59; background: #e6f4ec; }
+.ajuste-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ajuste-acoes .ajuste-botao { flex: none; font-size: 16px; padding: 6px 12px; border-width: 4px; }
+.ajuste-link { background: none; border: 0; padding: 6px 2px; color: #69448C; font: inherit; font-weight: bold; text-decoration: underline; cursor: pointer; }
+.ajuste-fechar { position: absolute; top: 6px; right: 8px; margin: 0; width: auto; height: auto; padding: 0 4px; background: none; border: 0; font-size: 24px; line-height: 1; color: #555; cursor: pointer; }
+#criar-evidencia-form > .ajuste-mensagem { margin: 16px 20px; }
+#msgLocalizacao { margin: 0 40px 16px; }

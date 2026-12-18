@@ -7,6 +7,8 @@
   3. Foto: depois de escolhida, o quadro "Clique para tirar uma foto" some e aparecem "Trocar foto" e "Remover".
   4. Mapa com o alfinete da cozinha, além do pin da localização do celular.
   5. Quadro "Confira antes de enviar", acima do botão "Enviar", com atalhos para cada campo.
+  6. Mensagens na página no lugar dos alert(): texto explicativo, junto da parte da tela a que se referem,
+     com ações ("Tentar de novo", "Como resolver"). O main.js continua chamando alert(); a troca é feita aqui.
 
   Para a demonstração, os ajustes mexem na página depois de montada. Na implementação definitiva,
   os itens 1, 3 e 5 vão para o index.html.base e o item 4 para o map-script.js.
@@ -139,9 +141,127 @@
     });
   }
 
+  /* ---------- 6. Mensagens na página no lugar dos alert() ---------- */
+  const AJUDA_LOCALIZACAO = '../ponto-geo/';   // página de verificação da localização (mesmo repositório)
+
+  // Cada alerta conhecido vira um texto explicativo. O texto original fica registrado no console.
+  const CATALOGO = [
+    { padrao: /precisa estar localizado na cozinha|não é a mesma da cozinha/i, area: 'contexto', tipo: 'erro',
+      titulo: 'Você não está na sua cozinha',
+      texto: 'O registro só pode ser feito na cozinha vinculada ao seu cadastro. Se você está nela, atualize a localização: a primeira leitura do GPS às vezes vem deslocada.',
+      acoes: ['atualizar', 'mapa'] },
+    { padrao: /localização|GPS/i, area: 'contexto', tipo: 'erro',
+      titulo: 'Não conseguimos sua localização',
+      texto: 'O GPS do celular não respondeu a tempo ou a localização está bloqueada para este site. Ligue a localização do celular, chegue perto de uma janela ou porta e tente de novo.',
+      acoes: ['atualizar', 'ajuda'] },
+    { padrao: /carregue ou tire uma foto/i, area: 'envio', tipo: 'aviso',
+      titulo: 'Falta a foto', texto: 'Adicione uma foto da atividade para enviar o registro.', acoes: ['foto'] },
+    { padrao: /preencha todos os campos obrigatórios|selecionar a frase/i, area: 'envio', tipo: 'aviso',
+      titulo: 'Falta pouco para enviar', texto: 'No quadro "Confira antes de enviar", os itens em destaque ainda precisam ser preenchidos. Toque em cada um para ir ao campo.', acoes: ['conferir'] },
+    { padrao: /O arquivo não é uma imagem/i, area: 'foto', tipo: 'erro',
+      titulo: 'Esse arquivo não é uma foto', texto: 'Escolha uma imagem da galeria ou tire uma foto com a câmera.', acoes: ['foto'] },
+    { padrao: /registro de preparo, você precisa realizar o registro de distribuição/i, area: 'depois', tipo: 'aviso',
+      titulo: 'Lembrete: registre também a distribuição', texto: 'A oferta de refeições só é comprovada com os dois registros: o de preparo e o de distribuição.' },
+    { padrao: /^Mensagem: /i, area: 'depois', tipo: 'ok', titulo: 'Registro enviado', textoOriginal: true },
+    { padrao: /Erro ao enviar|^Erro: /i, area: 'envio', tipo: 'erro', titulo: 'O registro não foi enviado', textoOriginal: true },
+    { padrao: /sessão expirou|Usuário não identificado/i, area: 'envio', tipo: 'erro', titulo: 'É preciso entrar de novo', textoOriginal: true }
+  ];
+
+  // Onde a pessoa tocou por último define onde aparece uma mensagem "de contexto".
+  let ultimaArea = null;
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('#dvSecaoLocalizacao')) ultimaArea = 'localizacao';
+    else if (e.target.closest('.form-evidencias')) ultimaArea = 'envio';
+  }, true);
+
+  function lugar(area) {
+    if (area === 'contexto') area = ultimaArea === 'envio' ? 'envio' : 'localizacao';
+    if (area === 'localizacao') {
+      const bt = $id('btRecarregarLocalizacao');
+      return bt ? { ancora: bt.parentElement, onde: 'before', id: 'msgLocalizacao' } : lugar('envio');
+    }
+    if (area === 'foto') return { ancora: $id('imagePreviews'), onde: 'before', id: 'msgFoto' };
+    if (area === 'topo') return { ancora: $id('criar-evidencia-form'), onde: 'prepend', id: 'msgTopo' };
+    if (area === 'topo2') { const t = $id('msgTopo'); return t ? { ancora: t, onde: 'after', id: 'msgTopo2' } : lugar('topo'); }
+    const enviar = document.querySelector('.form-evidencias > button.botao-login');
+    return { ancora: enviar, onde: 'before', id: 'msgEnvio' };
+  }
+
+  function acaoHtml(a) {
+    return {
+      atualizar: '<button type="button" class="ajuste-botao" data-acao="atualizar">Tentar de novo</button>',
+      ajuda: `<a class="ajuste-link" href="${AJUDA_LOCALIZACAO}" target="_blank" rel="noopener">Como resolver</a>`,
+      mapa: '<button type="button" class="ajuste-link" data-acao="mapa">Ver no mapa</button>',
+      foto: '<button type="button" class="ajuste-botao" data-acao="foto">Adicionar foto</button>',
+      conferir: '<button type="button" class="ajuste-link" data-acao="conferir">Ver o que falta</button>'
+    }[a] || '';
+  }
+
+  function mostrarMensagem(item, original, areaForcada) {
+    const pos = lugar(areaForcada || item.area);
+    if (!pos.ancora) return;
+    let caixa = $id(pos.id);
+    if (!caixa) {
+      caixa = document.createElement('div');
+      caixa.id = pos.id;
+      caixa.setAttribute('role', 'alert');
+      caixa.tabIndex = -1;
+      if (pos.onde === 'prepend') pos.ancora.prepend(caixa); else if (pos.onde === 'after') pos.ancora.after(caixa); else pos.ancora.before(caixa);
+    }
+    caixa.className = 'ajuste-mensagem ajuste-' + item.tipo;
+    const texto = item.textoOriginal ? original.replace(/^Mensagem:\s*/i, '') : item.texto;
+    caixa.innerHTML = `<button type="button" class="ajuste-fechar" aria-label="Fechar mensagem">×</button>` +
+      `<strong>${item.titulo}</strong><p>${texto.replace(/\n/g, '<br>')}</p>` +
+      (item.acoes ? `<div class="ajuste-acoes">${item.acoes.map(acaoHtml).join('')}</div>` : '');
+    caixa.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    caixa.focus({ preventScroll: true });
+  }
+
+  document.addEventListener('click', (e) => {
+    const fechar = e.target.closest('.ajuste-fechar');
+    if (fechar) { fechar.parentElement.remove(); return; }
+    const b = e.target.closest('.ajuste-mensagem [data-acao]'); if (!b) return;
+    const acao = b.dataset.acao;
+    if (acao === 'atualizar') { ultimaArea = 'localizacao'; $id('btRecarregarLocalizacao') && $id('btRecarregarLocalizacao').click(); }
+    if (acao === 'mapa') $id('map') && $id('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (acao === 'foto') promptUserForAction();
+    if (acao === 'conferir') $id('dvConferencia') && $id('dvConferencia').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  // Mensagens que chegam logo antes de a página recarregar (envio concluído) aparecem depois do recarregamento.
+  const CHAVE_PENDENTES = 'ajustes.mensagensPendentes';
+  function guardarPendente(item, original) {
+    try {
+      const lista = JSON.parse(sessionStorage.getItem(CHAVE_PENDENTES) || '[]');
+      lista.push({ i: CATALOGO.indexOf(item), original });
+      sessionStorage.setItem(CHAVE_PENDENTES, JSON.stringify(lista));
+    } catch (_) { }
+  }
+  function mostrarPendentes() {
+    try {
+      const lista = JSON.parse(sessionStorage.getItem(CHAVE_PENDENTES) || '[]');
+      sessionStorage.removeItem(CHAVE_PENDENTES);
+      // a última mensagem (sucesso) fica por cima; o lembrete logo abaixo
+      lista.reverse().forEach((m, n) => mostrarMensagem(CATALOGO[m.i], m.original, n === 0 ? 'topo' : 'topo2'));
+    } catch (_) { }
+  }
+
+  window.alert = function (mensagem) {
+    const original = String(mensagem == null ? '' : mensagem).replace(/^⚠️\s*/, '');
+    console.log('[alert substituído]', original);
+    const item = CATALOGO.find(c => c.padrao.test(original)) ||
+      { area: 'contexto', tipo: 'aviso', titulo: 'Atenção', textoOriginal: true };
+    if (item.area === 'depois') {
+      guardarPendente(item, original);
+      mostrarMensagem(item, original, 'envio');
+    } else {
+      mostrarMensagem(item, original);
+    }
+  };
+
   alfineteCozinha();
   ajustarFoto();
   conferencia();
   // O script da cozinha monta a área do mapa no evento "load"; o mapa é movido logo depois.
-  window.addEventListener('load', () => setTimeout(moverMapa, 0));
+  window.addEventListener('load', () => setTimeout(() => { moverMapa(); mostrarPendentes(); }, 0));
 })();

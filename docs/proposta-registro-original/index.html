@@ -1,0 +1,566 @@
+<!--
+  ⚠️ ARQUIVO GERADO AUTOMATICAMENTE. NÃO EDITE!
+  Edite: index.html.base
+  Versão: 3.63
+  Gerado: 2025-08-15T04:52:01-03:00
+-->
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <!-- DEMONSTRAÇÃO: respostas simuladas do servidor (ver simulacao.js). Nada é enviado. -->
+  <script src="simulacao.js"></script>
+  <meta name="robots" content="noindex">
+  <!-- (REMOVIDOS os blocos de scripts de hash/redirect da autenticação antiga) -->
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#337C59">
+  <base href="./">
+
+  <link rel="manifest" href="./manifest.json">
+
+  <script src="./cozinha_solidaria/js/globais.js?v=1.0" defer></script>
+  <script src="./cozinha_solidaria/js/cozinha_confirmacao_localidade.js?v=1.3" defer></script>
+
+  <!-- (Opcional) Interceptor de geolocalização de debug que você já tinha -->
+  <script>
+    (function () {
+      // 1) Intercepta alert() e mostra stack
+      const _alert = window.alert;
+      window.alert = function (...args) {
+        try {
+          console.log('[alert intercepted]', ...args);
+          console.log('[alert stack]\n' + new Error().stack);
+        } catch (e) { }
+        return _alert.apply(this, args);
+      };
+
+      // 2) Intercepta console.* (se alguma lib transforma esses logs em toast)
+      ['error', 'warn', 'log'].forEach(level => {
+        const orig = console[level];
+        console[level] = function (...args) {
+          try {
+            if (args.some(a => typeof a === 'string' &&
+              /geolocation|denied|User denied the request for Geolocation/i.test(a))) {
+              orig.call(console, '[console stack]\n' + new Error().stack);
+            }
+          } catch (e) { }
+          return orig.apply(console, args);
+        };
+      });
+
+      // 3) Intercepta Geolocation p/ ver quem chama e quem trata erro
+      if ('geolocation' in navigator) {
+        const g = navigator.geolocation;
+        const wrapErr = (tag, orig) => function (err) {
+          console.log(`[geo] ${tag} error:`, err);
+          console.log('[geo] error handler stack:\n' + new Error().stack);
+          if (orig) try { orig(err); } catch (e) { }
+        };
+        const get = g.getCurrentPosition.bind(g);
+        g.getCurrentPosition = function (success, error, options) {
+          console.log('[geo] getCurrentPosition called from:\n' + new Error().stack);
+          return get(success, wrapErr('getCurrentPosition', error), options);
+        };
+        const watch = g.watchPosition.bind(g);
+        g.watchPosition = function (success, error, options) {
+          console.log('[geo] watchPosition called from:\n' + new Error().stack);
+          return watch(success, wrapErr('watchPosition', error), options);
+        };
+      }
+
+      // 4) Observa inserção de mensagens no DOM
+      const targetText = /User denied the request for Geolocation/i;
+      const mo = new MutationObserver(list => {
+        for (const m of list) {
+          m.addedNodes && m.addedNodes.forEach(n => {
+            try {
+              const txt = (n.innerText || n.textContent || '').trim();
+              if (txt && targetText.test(txt)) {
+                console.log('[DOM insert matched geolocation message]', n);
+                console.log('[DOM insert stack]\n' + new Error().stack);
+              }
+            } catch (e) { }
+          });
+        }
+      });
+      mo.observe(document.documentElement, { childList: true, subtree: true });
+    })();
+  </script>
+
+  <!-- ✅ NOVO: verificação de sessão da AUTENTICAÇÃO NOVA (WebAuthn) -->
+  <script>
+    (async function () {
+      try {
+        const res = await fetch('session_check.php', { credentials: 'include' });
+        const data = await res.json();
+        if (!data || data.ok !== true) {
+          // sem sessão → volta pro login
+          location.href = 'login.html';
+          return;
+        }
+        // sessão ok → opcional: colocar nome no header, esconder loader
+        document.addEventListener('DOMContentLoaded', () => {
+          try {
+            const el = document.getElementById('nome-usuario');
+            if (el && data.user && (data.user.nome_usuario || data.user.nome)) {
+              el.textContent = data.user.nome_usuario || data.user.nome;
+            }
+            const loader = document.getElementById('loading');
+            if (loader) loader.style.display = 'none';
+          } catch (_) { }
+        });
+      } catch (e) {
+        // falha ao checar sessão → volta pro login
+        location.href = 'login.html';
+      }
+    })();
+  </script>
+
+  <link rel="icon" href="./favicon.ico" sizes="any">
+  <link rel="icon" href="./cozinha_solidaria/assets/cozinhasolidaria-16x16.png" sizes="16x16" type="image/png">
+  <link rel="icon" href="./cozinha_solidaria/assets/cozinhasolidaria-32x32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="./cozinha_solidaria/assets/cozinhasolidaria-64x64.png" sizes="64x64" type="image/png">
+  <link rel="icon" href="./cozinha_solidaria/assets/cozinhasolidaria-192x192.png" sizes="192x192" type="image/png">
+  <link rel="icon" href="./cozinha_solidaria/assets/cozinhasolidaria-512x512.png" sizes="512x512" type="image/png">
+  <link rel="apple-touch-icon" href="./cozinha_solidaria/assets/cozinhasolidaria-192x192.png" sizes="192x192">
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+  <script src="config.js.php?v=4.00"></script>
+
+  <!-- (pode deixar o keycloak-js se outras partes usarem; não afeta o novo login) -->
+  <script src="https://cdn.jsdelivr.net/npm/keycloak-js@22.0.3/dist/keycloak.min.js"></script>
+
+  <!-- ⚠️ REMOVIDO: autentica_mobile.js (antigo) -->
+  <!-- <script src="autentica_mobile.js?v=3.63"></script> -->
+
+  <link rel="stylesheet" href="style.css">
+  <!-- PROPOSTA: estilos das mudanças -->
+  <link rel="stylesheet" href="ajustes.css">
+  <title>Cozinha Solidária</title>
+
+  <style>
+    .fundacentro-img-topo {
+      width: 100%;
+      padding: 10%;
+      background-image: url('./cozinha_solidaria/assets/fundacentro_branco.png');
+      background-size: contain;
+      background-repeat: no-repeat;
+      background-position: center center;
+    }
+
+    .header-img {
+
+      background-color: #ffffff;
+      width: 100%;
+      padding-top: 45%;
+      background-image: url('./cozinha_solidaria/assets/cozinha_index_cabecalho.png');
+      background-size: contain;
+      background-repeat: no-repeat;
+      background-position: right bottom;
+    }
+
+    .footer-img {
+      width: 100%;
+      padding-top: 70.75%;
+      background-image: url('./cozinha_solidaria/assets/cozinha_index_rodape_v5.png');
+      background-size: contain;
+      background-repeat: no-repeat;
+      background-position: center top;
+      margin-top: auto;
+      z-index: 1;
+    }
+
+
+    .botao-login {
+
+      user-select: none;
+
+      background-color: #ff9d00;
+      color: #ffffff;
+      font-size: 24px;
+      font-weight: bold;
+      padding: 10px 40px;
+      text-align: center;
+      text-decoration: none;
+      display: inline-block;
+      cursor: pointer;
+
+      border-style: solid;
+      border-width: 8px;
+
+      border-top-color: #ffaa23;
+      border-left-color: #ffaa23;
+      border-bottom-color: #e88f00;
+      border-right-color: #e88f00;
+
+
+    }
+
+    .botao-login:not(:disabled):active {
+
+      background-color: #ec9100;
+
+      border-top-color: #e18b01;
+      border-left-color: #e18b01;
+      border-bottom-color: #ffaa23;
+      border-right-color: #ffaa23;
+    }
+
+    .botao-login:disabled {
+
+      opacity: 0.5;
+    }
+
+    .form-label {
+      display: block;
+      margin-bottom: 8px !important;
+      color: #ffffff;
+      font-size: 20px;
+
+    }
+  </style>
+
+
+</head>
+
+<body id="index-page" style="background-color: #E45946;">
+
+    <div class="hamburger-menu">
+        <button class="hamburger-btn" onclick="toggleMenu()">&#9776;</button>
+        <div class="dropdown-menu" id="dropdownMenu">
+            <a href="php/exibir_cards_cozinha.php">📝 Histórico de Registros</a>
+        </div>
+    </div>
+
+  <div id="loading">
+    <div class="loader-container">
+      <div class="loader" id="loader"></div>
+    </div>
+  </div>
+
+  <div id="dvFundoNotificationBox"
+    style="background-color: rgba(0, 0, 0, 0.5); position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 3; display: none; align-items: center; justify-content: center;">
+
+    <div id="notificationBox" class="notification-box"
+      style="position: relative !important; z-index: 3 !important; top: auto !important; left: auto !important; right: auto !important; display: none;">
+      <span class="close" onclick="hideNotification()">&times;</span>
+      <p>Deseja abrir a pasta de imagens ou usar a câmera?</p>
+      <button onclick="handleChoice('folder')">Abrir pasta de imagens</button>
+      <button onclick="handleChoice('camera')">Usar câmera</button>
+    </div>
+
+
+  </div>
+
+
+
+  <div
+    style="display: flex; flex-direction: column; align-items: flex-start;  position: absolute; top: 0; left: 0; z-index: 3; margin-top: 4px; margin-left: 44px; font-size: 14px;">
+
+    <div id="nome-usuario"
+      style="padding: 0 8px; height: 26px; background-color: #69448C; color: white; display: flex; align-items: center; justify-content: center; width: auto; text-transform: uppercase; font-weight: bold; box-shadow: 0px 0px 3px rgba(0,0,0,0.4);">
+      Usuario
+    </div>
+
+    <div
+      style="padding: 0 8px; height: 26px; background-color: #69448C; color: white; display: flex; align-items: center; justify-content: center; width: auto; margin-left: 5px; margin-top: -3px; box-shadow: 0px 0px 3px rgba(0,0,0,0.4);">
+      Boas-vindas
+    </div>
+
+
+
+  </div>
+
+  <div class="header-img"></div>
+
+  <div style="border-top: 5px solid #FF9D00; background-color: #69448C; padding: 10px; ">
+
+    <div class="fundacentro-img-topo"></div>
+
+  </div>
+
+
+  <div id="dvFormularioDefinicaoCozinha" style="border-top: 5px solid #FF9D00; background-color: #E45946; ">
+
+
+
+    <div style="z-index: 1 !important; margin: 10px 40px 0 40px;">
+
+      <span class="form-label">Localização aproximada detectada:</span>
+      <div class="map" id="map" style="z-index: 1 !important; border-color: #FF9D00 !important;"></div>
+
+    </div>
+
+    <div style="text-align: right; margin: 10px 40px 0px 40px;">
+
+      <div id="btRecarregarLocalizacao" class="botao-login" style="margin-bottom: 30px; width: 100%;">
+        Recarregar Localização
+      </div>
+
+    </div>
+
+  </div>
+
+
+  <form id="criar-evidencia-form" novalidate>
+
+    <div style="border-top: 5px solid #FF9D00; background-color: #337C59; padding-bottom: 30px;">
+
+      <div
+        style="display: inline-block; padding: 18px 28px; background-color: #69448C; width: auto; margin-top: 40px; margin-right: 120px; box-shadow: 0px 0px 3px rgba(0,0,0,0.4);">
+        <h1 style="color: white; font-size: 24px; font-weight: bold; vertical-align: middle; ">Faça seu registro</h1>
+      </div>
+
+      <div style="z-index: 1 !important; margin: 20px 40px 0 40px;">
+
+        <div class="form-atividade" style="background-color: #337C59 !important;">
+
+          <div class="form-atividade-inputs">
+
+            <div class="form-row-1">
+              <div class="form-input" style="display: none;">
+                <label for="nome-atividade" class="form-label">Nome da atividade</label>
+                <input type="text" id="nome-atividade" name="nome-atividade" placeholder="[Campo de texto]"
+                  data-next="data">
+              </div>
+              <div class="form-input">
+                <label for="data" class="form-label">Data</label>
+                <div style="display: flex; align-items: center; gap: 4px;">
+                  <input id="data" name="data" type="datetime-local" data-next="edit_box_pergunta">
+                  <!-- <button id="confirmar-data" type="button" disabled data-next="edit_box_pergunta" class="botao-login" style="border-width: 6px !important; border-radius: 0 !important; font-size: 16px !important; padding-left: 2px !important; padding-right: 2px !important; width: 100% !important;">Confirmar</button> -->
+                </div>
+
+              </div>
+            </div>
+
+            <div id="mega_container">
+              <div id="container" class="form-label"></div>
+              <div class="dropdown" id="dropdown" style="max-height: 350px; max-width: 300px;"></div>
+              <div id="frases"></div>
+            </div>
+
+            <div class="form-input">
+              <label for="atividade-realizada" class="form-label" id="lblObsCardapio" style="display: none;">Cardápio completo:</label>
+              <textarea type="text" id="atividade-realizada" name="atividade-realizada" data-next="fileInput" style="display: none;"
+                rows="6"></textarea>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+    <div style="border-top: 5px solid #FF9D00; background-color: #69448C; padding-bottom: 20px;">
+
+      <div
+        style="display: inline-block; padding: 18px 28px; background-color: #E45946; width: auto; margin-top: 40px; margin-right: 120px; box-shadow: 0px 0px 3px rgba(0,0,0,0.4);">
+        <h1 style="color: white; font-size: 24px; font-weight: bold; vertical-align: middle; ">Adicione evidências da
+          sua atividade</h1>
+      </div>
+
+      <div style="z-index: 1 !important; margin: 30px 40px 0 40px;">
+
+        <div class="form-evidencias" style="width: 100% !important;">
+
+          <div class="foto">
+            <div class="foto-container" onclick="promptUserForAction()">
+              <div class="foto-container-img">
+                <img src="./assets/camera.svg" alt="camera">
+              </div>
+              <span>Clique para tirar uma foto</span>
+            </div>
+          </div>
+          <div class="video-canvas">
+            <video id="cameraStream" autoplay style="display:none;"></video>
+            <canvas id="cameraCanvas" style="display:none;"></canvas>
+          </div>
+          <div class="image-previews" id="imagePreviews"></div>
+          <button class="botao-login"
+            style="width: 100%; border-radius: 0 !important; margin: 0 !important;">Enviar</button>
+        </div>
+
+
+        <input type="file" id="fileInput" accept="image/*"
+          style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;">
+        <input type="file" id="cameraInput2" accept="image/*" capture="environment"
+          style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;">
+        <input type="hidden" id="latitude" name="latitude">
+        <input type="hidden" id="longitude" name="longitude">
+
+
+      </div>
+
+    </div>
+
+  </form>
+
+
+  <div class="footer-img" style="border-top: 5px solid #FF9D00;"></div>
+
+
+  <!-- City Modal (mantido) -->
+  <div id="cityModalBackdrop" class="city-modal-backdrop"></div>
+
+  <div id="dvJanelaDialogo" class="city-modal" role="dialog" aria-modal="true" aria-labelledby="cityModalTitle"
+    style="display: none;">
+    <div class="city-modal-card">
+      <div class="city-modal-header">
+        <div id="dvJanelaDialogoTitulo" class="city-modal-title" id="cityModalTitle">Mudança de Cozinha</div>
+      </div>
+      <div class="city-modal-body">
+
+        <div id="dvJanelaDialogoTexto" style="padding: 16px;">
+          A sua localização atual é diferente da sua cozinha.<br>
+          Se você mudou de cozinha, você precisa redefini-la antes de continuar.<br><br>
+
+          Deseja redefinir sua cozinha?
+        </div>
+
+      </div>
+      <div class="city-modal-footer">
+        <button id="btJanelaDialogoNao" class="city-btn" type="button"
+          onclick="this.parentElement.parentElement.parentElement.style.display='none'">Não</button>
+        <button id="btJanelaDialogoSim" class="city-btn city-btn--primary" type="button">Sim</button>
+      </div>
+    </div>
+  </div>
+
+
+  <div id="cityModal" class="city-modal" role="dialog" aria-modal="true" aria-labelledby="cityModalTitle">
+    <div class="city-modal-card">
+      <div class="city-modal-header">
+        <div class="city-modal-title" id="cityModalTitle">Informe sua cidade</div>
+        <button class="city-btn" type="button" onclick="CityModal.closeCityModal()">✕</button>
+      </div>
+      <div class="city-modal-body">
+        <input id="citySearch" class="city-input" type="text"
+          placeholder="Digite o nome da cidade… (ex.: São Paulo, Salvador, Rio Branco)">
+        <div class="city-help">Dica: inclua a sigla do estado para refinar (ex.: “Rio Branco AC”). Use ↑/↓ e Enter.
+        </div>
+        <div id="cityResults" class="city-results" role="listbox" aria-label="Resultados"></div>
+        <div id="cityEmpty" class="city-help city-hidden">Nenhum resultado. Tente outro termo.</div>
+      </div>
+      <div class="city-modal-footer">
+        <button class="city-btn" type="button" onclick="CityModal.closeCityModal()">Cancelar</button>
+        <button id="cityConfirmBtn" class="city-btn city-btn--primary" type="button" disabled>Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- libs e scripts do app (mantidos) -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+  <script src="./shared.js?v=3.63" defer></script>
+  <script src="city-modal.js?v=3.63" defer></script>
+  <script src="./main.js?v=4.14" defer></script>
+  <script src="./cozinha_solidaria/js/menu_registro_atividade.js?v=1.1" defer></script>
+  <script src="./map-script.js?v=3.63" defer></script>
+  <!-- PROPOSTA: todas as mudanças estão neste arquivo -->
+  <script src="ajustes.js" defer></script>
+
+
+<script>
+    function toggleMenu() {
+        const menu = document.getElementById('dropdownMenu');
+        menu.style.display = (menu.style.display === 'block') ? 'none' : 'block';
+    }
+    window.addEventListener('click', function(event) {
+        const menu = document.getElementById('dropdownMenu');
+        const button = document.querySelector('.hamburger-btn');
+        if (!menu.contains(event.target) && !button.contains(event.target)) {
+            menu.style.display = 'none';
+        }
+    });
+</script>
+
+  <!-- ✅ ATUALIZAÇÃO: handler do botão "Buscar Empreendimentos" usando sua geolocalização (com fallback para CityModal) -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      const link = document.getElementById('buscaCadsolLink');
+      if (!link) return;
+
+      link.addEventListener('click', function (ev) {
+        ev.preventDefault();
+
+        // Fecha o menu, se estiver aberto
+        try {
+          const menu = document.getElementById('dropdownMenu');
+          if (menu) menu.style.display = 'none';
+        } catch (_) { }
+
+        // Pede só o raio
+        const padraoRaio = localStorage.getItem('cadsol.radiusKm') || '2';
+        let raioKm = parseFloat(prompt('Raio de busca (em km):', padraoRaio) || padraoRaio);
+        if (!Number.isFinite(raioKm) || raioKm <= 0) raioKm = 2;
+
+        const limite = parseInt(localStorage.getItem('cadsol.limite') || '100', 10);
+
+        // Redireciona (caminho relativo; imune ao nome da pasta)
+        const go = (lat, lon) => {
+          localStorage.setItem('cadsol.lat', String(lat));
+          localStorage.setItem('cadsol.lon', String(lon));
+          localStorage.setItem('cadsol.radiusKm', String(raioKm));
+          localStorage.setItem('cadsol.savedAt', new Date().toISOString());
+
+          const qs = new URLSearchParams({
+            latitude: Number(lat).toFixed(6),
+            longitude: Number(lon).toFixed(6),
+            raio: String(raioKm),
+            limite: String(limite)
+          }).toString();
+
+          location.href = 'php/busca_cadsol3.php?' + qs;
+        };
+
+        // Fallback pro seletor de cidade
+        const openCityFallback = () => {
+          if (window.CityModal && typeof CityModal.openManualLocationDialog === 'function') {
+            CityModal.openManualLocationDialog()
+              .then(sel => {
+                if (!sel) return; // cancelou
+                const lat = (sel.latitude != null) ? sel.latitude : -22.90556;
+                const lon = (sel.longitude != null) ? sel.longitude : -47.06083;
+                go(lat, lon);
+              })
+              .catch(() => alert('Não foi possível abrir a busca por cidade.'));
+          } else {
+            alert('Geolocalização indisponível e seletor de cidade não carregado.');
+          }
+        };
+
+        // Tenta geolocalização (HTTPS ou localhost/127.0.0.1)
+        if (!('geolocation' in navigator)) {
+          alert('Geolocalização indisponível neste navegador. Usando busca por cidade.');
+          openCityFallback();
+          return;
+        }
+
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { latitude, longitude } = pos.coords || {};
+            if (typeof latitude === 'number' && typeof longitude === 'number') {
+              go(latitude, longitude);
+            } else {
+              alert('Não foi possível obter sua localização. Usando busca por cidade.');
+              openCityFallback();
+            }
+          },
+          (err) => {
+            console.warn('[geo] erro', err);
+            alert('Permissão de localização negada. Usando busca por cidade.');
+            openCityFallback();
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+        );
+      });
+    });
+  </script>
+</body>
+
+</html>

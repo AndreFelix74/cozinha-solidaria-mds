@@ -2,13 +2,14 @@
   ajustes.js — AS MUDANÇAS PROPOSTAS, todas aqui.
   O resto da página é o app original, sem alteração (o menu de frases e o backend não mudam).
 
-  1. Mapa abaixo do botão "Enviar", numa seção própria.
+  1. Mapa abaixo do botão "Enviar", numa seção própria ("Sua localização").
   2. Cozinha vinculada ao login já definida (aqui vem da simulação; na versão real, do login).
   3. Foto: depois de escolhida, o quadro "Clique para tirar uma foto" some e aparecem "Trocar foto" e "Remover".
   4. Mapa com o alfinete da cozinha, além do pin da localização do celular.
   5. Quadro "Confira antes de enviar", acima do botão "Enviar", com atalhos para cada campo.
   6. Mensagens na página no lugar dos alert(): texto explicativo, junto da parte da tela a que se referem,
-     com ações ("Tentar de novo", "Como resolver"). O main.js continua chamando alert(); a troca é feita aqui.
+     com um passo a passo curto na própria mensagem e, no fim, o link para o manual completo.
+     O main.js continua chamando alert(); a troca é feita aqui.
 
   Para a demonstração, os ajustes mexem na página depois de montada. Na implementação definitiva,
   os itens 1, 3 e 5 vão para o index.html.base e o item 4 para o map-script.js.
@@ -16,6 +17,7 @@
 (function () {
   const $id = (id) => document.getElementById(id);
   const COZINHA = (window.SIMULACAO && window.SIMULACAO.COZINHA) || null;
+  const botaoEnviar = document.querySelector('.form-evidencias > button.botao-login');   // o "Enviar" do app
 
   /* ---------- 1. Mapa abaixo do botão "Enviar" ---------- */
   function moverMapa() {
@@ -87,7 +89,7 @@
 
   /* ---------- 5. Confira antes de enviar ---------- */
   function conferencia() {
-    const enviar = document.querySelector('.form-evidencias > button.botao-login');
+    const enviar = botaoEnviar;
     if (!enviar) return;
     const quadro = document.createElement('div');
     quadro.id = 'dvConferencia';
@@ -148,12 +150,23 @@
   const CATALOGO = [
     { padrao: /precisa estar localizado na cozinha|não é a mesma da cozinha/i, area: 'contexto', tipo: 'erro',
       titulo: 'Você não está na sua cozinha',
-      texto: 'O registro só pode ser feito na cozinha vinculada ao seu cadastro. Se você está nela, atualize a localização: a primeira leitura do GPS às vezes vem deslocada.',
-      acoes: ['atualizar', 'mapa'] },
+      texto: 'O registro só pode ser feito na cozinha vinculada ao seu cadastro.',
+      passos: [
+        'Confira se a cozinha mostrada no alto da página é a sua. Se não for, fale com a sua entidade gestora.',
+        'Veja no mapa: o alfinete verde é a cozinha; o marcador azul é você.',
+        'Se você está na cozinha, toque em <b>Tentar de novo</b>. A primeira leitura do GPS às vezes vem deslocada.'
+      ],
+      acoes: ['atualizar', 'mapa'], manual: true },
     { padrao: /localização|GPS/i, area: 'contexto', tipo: 'erro',
       titulo: 'Não conseguimos sua localização',
-      texto: 'O GPS do celular não respondeu a tempo ou a localização está bloqueada para este site. Ligue a localização do celular, chegue perto de uma janela ou porta e tente de novo.',
-      acoes: ['atualizar', 'ajuda'] },
+      texto: 'O GPS do celular não respondeu a tempo, ou a localização está bloqueada para este site.',
+      passos: [
+        'Puxe a barra do alto da tela e ligue a <b>Localização</b>.',
+        'Libere o site: toque no ícone à esquerda do endereço, depois em <b>Permissões</b> → <b>Localização</b> → <b>Permitir</b>. No iPhone: <b>Ajustes</b> → <b>Safari</b> → <b>Localização</b> → <b>Permitir</b>.',
+        'Se aparecer "Este site não pode pedir sua permissão", feche os balões e botões flutuantes de outros aplicativos, como gravador de tela e conversas.',
+        'Chegue perto de uma janela ou porta e toque em <b>Tentar de novo</b>.'
+      ],
+      acoes: ['atualizar'], manual: true },
     { padrao: /carregue ou tire uma foto/i, area: 'envio', tipo: 'aviso',
       titulo: 'Falta a foto', texto: 'Adicione uma foto da atividade para enviar o registro.', acoes: ['foto'] },
     { padrao: /preencha todos os campos obrigatórios|selecionar a frase/i, area: 'envio', tipo: 'aviso',
@@ -170,7 +183,8 @@
   // Onde a pessoa tocou por último define onde aparece uma mensagem "de contexto".
   let ultimaArea = null;
   document.addEventListener('click', (e) => {
-    if (e.target.closest('#dvSecaoLocalizacao')) ultimaArea = 'localizacao';
+    if (botaoEnviar && botaoEnviar.contains(e.target)) ultimaArea = 'envio';
+    else if (e.target.closest('#dvSecaoLocalizacao')) ultimaArea = 'localizacao';
     else if (e.target.closest('.form-evidencias')) ultimaArea = 'envio';
   }, true);
 
@@ -183,14 +197,13 @@
     if (area === 'foto') return { ancora: $id('imagePreviews'), onde: 'before', id: 'msgFoto' };
     if (area === 'topo') return { ancora: $id('criar-evidencia-form'), onde: 'prepend', id: 'msgTopo' };
     if (area === 'topo2') { const t = $id('msgTopo'); return t ? { ancora: t, onde: 'after', id: 'msgTopo2' } : lugar('topo'); }
-    const enviar = document.querySelector('.form-evidencias > button.botao-login');
-    return { ancora: enviar, onde: 'before', id: 'msgEnvio' };
+    const conf = $id('dvConferencia');
+    return { ancora: conf || botaoEnviar, onde: 'before', id: 'msgEnvio' };
   }
 
   function acaoHtml(a) {
     return {
       atualizar: '<button type="button" class="ajuste-botao" data-acao="atualizar">Tentar de novo</button>',
-      ajuda: `<a class="ajuste-link" href="${AJUDA_LOCALIZACAO}" target="_blank" rel="noopener">Como resolver</a>`,
       mapa: '<button type="button" class="ajuste-link" data-acao="mapa">Ver no mapa</button>',
       foto: '<button type="button" class="ajuste-botao" data-acao="foto">Adicionar foto</button>',
       conferir: '<button type="button" class="ajuste-link" data-acao="conferir">Ver o que falta</button>'
@@ -212,7 +225,9 @@
     const texto = item.textoOriginal ? original.replace(/^Mensagem:\s*/i, '') : item.texto;
     caixa.innerHTML = `<button type="button" class="ajuste-fechar" aria-label="Fechar mensagem">×</button>` +
       `<strong>${item.titulo}</strong><p>${texto.replace(/\n/g, '<br>')}</p>` +
-      (item.acoes ? `<div class="ajuste-acoes">${item.acoes.map(acaoHtml).join('')}</div>` : '');
+      (item.passos ? `<ol class="ajuste-passos">${item.passos.map(p => `<li>${p}</li>`).join('')}</ol>` : '') +
+      (item.acoes ? `<div class="ajuste-acoes">${item.acoes.map(acaoHtml).join('')}</div>` : '') +
+      (item.manual ? `<a class="ajuste-manual" href="${AJUDA_LOCALIZACAO}" target="_blank" rel="noopener">Manual completo: verificar a localização do celular ›</a>` : '');
     caixa.scrollIntoView({ behavior: 'smooth', block: 'center' });
     caixa.focus({ preventScroll: true });
   }

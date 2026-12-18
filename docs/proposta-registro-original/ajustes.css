@@ -42,3 +42,7 @@
 .ajuste-fechar { position: absolute; top: 6px; right: 8px; margin: 0; width: auto; height: auto; padding: 0 4px; background: none; border: 0; font-size: 24px; line-height: 1; color: #555; cursor: pointer; }
 #criar-evidencia-form > .ajuste-mensagem { margin: 16px 20px; }
 #msgLocalizacao { margin: 0 40px 16px; }
+
+.ajuste-passos { margin: 4px 0 12px; padding-left: 22px; }
+.ajuste-passos li { margin: 0 0 6px; }
+.ajuste-manual { display: block; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,.15); color: #69448C; font-weight: bold; text-decoration: underline; }

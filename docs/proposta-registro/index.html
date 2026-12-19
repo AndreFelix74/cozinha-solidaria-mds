@@ -1495,10 +1495,16 @@
     FORMATO: 'image/webp',    // trocar para 'image/jpeg' se o servidor de destino não aceitar WebP
     QUALIDADE_WEBP: 0.75,
     QUALIDADE_JPEG: 0.7,      // usada quando o navegador não gera WebP (Safari) ou quando FORMATO for JPEG
-    AMPLIACAO: 0.4,           // aumento da área borrada em torno de cada rosto detectado
-    CONFIANCA_MINIMA: 0.3,    // limiar baixo: borrar uma panela custa menos do que deixar passar um rosto
+    AMPLIACAO: 0.2,           // aumento da área borrada em torno de cada rosto detectado (a caixa do detector já cobre testa e queixo)
+    /* Calibrado em 19/12/2026 com 6 fotos reais (grupos de 3 a ~70 pessoas): o BlazeFace de curto alcance quase não
+       acha rostos na foto inteira; os acertos vêm dos blocos menores. Nas grades 1 e 2, os falsos positivos (tronco,
+       camisa) ficaram entre 0,53 e 0,65 e os rostos acima de 0,73; nas grades 3 a 6, o limiar fica em 0,5 e caem
+       só as detecções grandes demais para o bloco. */
+    CONFIANCA_MINIMA: 0.5,              // grades 3 a 6
+    CONFIANCA_GRADES_GRANDES: 0.75,     // grades 1 e 2 (foto inteira e 2x2)
+    TAMANHO_MAX_NO_BLOCO: 0.45,         // grades 3 a 6: descarta detecção maior que 45% do bloco
     BLOCOS_POR_DIAMETRO: 7,   // pixelização: quantos blocos cabem no diâmetro do borrão (menos blocos = borrão mais forte)
-    GRADES: [1, 2, 3],        // detecção na foto inteira e em blocos 2x2 e 3x3
+    GRADES: [1, 2, 3, 4, 5, 6],   // foto inteira e blocos de 2x2 a 6x6 (91 detecções; ~1 s num computador sem GPU)
     SOBREPOSICAO: 0.25,       // sobreposição entre blocos, para não cortar rostos na emenda
     CARREGAR_DETECTOR_APOS_MS: 3000,   // começa a baixar o detector logo depois de abrir a página
     MEDIAPIPE: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0',
@@ -1509,10 +1515,20 @@
 
   /* Detector carregado uma única vez, sob demanda. O WebAssembly do MediaPipe é grande (cerca de 14 MB sem compressão);
      por isso a carga começa logo depois de abrir a página, enquanto a pessoa preenche o registro. */
+  /* O MediaPipe converte toda imagem por WebGL, mesmo com delegate 'CPU'. Sem WebGL (placa de vídeo bloqueada pelo
+     navegador, aparelhos antigos), a detecção não funciona; nesse caso nem baixa o detector (economiza ~14 MB). */
+  const WEBGL = (function(){
+    try {
+      const c = document.createElement('canvas');
+      return c.getContext('webgl2') ? 'webgl2' : (c.getContext('webgl') ? 'webgl' : 'nenhum');
+    } catch(_) { return 'nenhum'; }
+  })();
   const DETECTOR = (function(){
-    let promessa = null, situacao = 'nao_carregado', cargaMs = '';
+    let promessa = null, situacao = 'nao_carregado', cargaMs = '', erro = '';
+    function falhou(e){ situacao = 'falhou'; erro = String(e && e.message || e).slice(0, 200); }
     function carregar(){
       if(promessa) return promessa;
+      if(WEBGL === 'nenhum'){ situacao = 'sem_webgl'; return promessa = Promise.resolve(null); }
       const t0 = performance.now(); situacao = 'carregando';
       promessa = (async () => {
         const mp = await import(CONFIG_FOTO.MEDIAPIPE + '/vision_bundle.mjs');
@@ -1529,13 +1545,13 @@
         }
         throw erro || new Error('modelo indisponível');
       })().catch(e => {
-        situacao = 'indisponivel'; cargaMs = Math.round(performance.now() - t0);
+        situacao = 'indisponivel'; erro = String(e && e.message || e).slice(0, 200); cargaMs = Math.round(performance.now() - t0);
         console.warn('Detector de rostos indisponível:', e);
         return null;
       });
       return promessa;
     }
-    return {carregar, get situacao(){ return situacao; }, get cargaMs(){ return cargaMs; }};
+    return {carregar, falhou, get situacao(){ return situacao; }, get cargaMs(){ return cargaMs; }, get erro(){ return erro; }};
   })();
   setTimeout(() => DETECTOR.carregar(), CONFIG_FOTO.CARREGAR_DETECTOR_APOS_MS);
 
@@ -1565,10 +1581,11 @@
 
     /* Detecção na foto inteira e em blocos sobrepostos. O BlazeFace de curto alcance trabalha com 128x128 px:
        sem os blocos, rostos pequenos (fila, salão) somem na redução. */
-    function detectar(detector, base){
+    async function detectar(detector, base){
       const W = base.width, H = base.height, caixas = [];
       const bloco = document.createElement('canvas'), g = bloco.getContext('2d');
       for(const n of CONFIG_FOTO.GRADES){
+        await new Promise(r => setTimeout(r, 0));   // devolve o controle à tela entre as grades
         const sobra = n === 1 ? 0 : CONFIG_FOTO.SOBREPOSICAO;
         const bw = Math.min(W, Math.round(W / n * (1 + sobra))), bh = Math.min(H, Math.round(H / n * (1 + sobra)));
         for(let i = 0; i < n; i++) for(let j = 0; j < n; j++){
@@ -1579,8 +1596,12 @@
           const r = detector.detect(bloco);
           for(const d of (r && r.detections) || []){
             const b = d.boundingBox; if(!b || b.width <= 0) continue;
-            caixas.push({x: x0 + b.originX, y: y0 + b.originY, w: b.width, h: b.height,
-                         s: d.categories && d.categories[0] ? d.categories[0].score : 0});
+            const score = d.categories && d.categories[0] ? d.categories[0].score : 0;
+            /* Os blocos servem para achar rostos pequenos. Detecção grande num bloco, que a foto inteira não achou,
+               costuma ser falso positivo. */
+            if(n <= 2 ? score < CONFIG_FOTO.CONFIANCA_GRADES_GRANDES
+                      : (score < CONFIG_FOTO.CONFIANCA_MINIMA || Math.max(b.width, b.height) > CONFIG_FOTO.TAMANHO_MAX_NO_BLOCO * Math.min(bw, bh))) continue;
+            caixas.push({x: x0 + b.originX, y: y0 + b.originY, w: b.width, h: b.height, s: score, g: n});
           }
         }
       }
@@ -1591,11 +1612,13 @@
       caixas.sort((a, b) => b.s - a.s);
       const finais = [];
       for(const c of caixas){
+        const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
         const repetida = finais.some(f => {
           const x1 = Math.max(f.x, c.x), y1 = Math.max(f.y, c.y);
           const x2 = Math.min(f.x + f.w, c.x + c.w), y2 = Math.min(f.y + f.h, c.y + c.h);
           const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
-          return inter / Math.min(f.w * f.h, c.w * c.h) > 0.5;
+          const centroDentro = cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h;
+          return centroDentro || inter / Math.min(f.w * f.h, c.w * c.h) > 0.3;
         });
         if(!repetida) finais.push(c);
       }
@@ -1605,7 +1628,7 @@
     /* Áreas em coordenadas relativas: cx e r em fração da largura, cy em fração da altura. */
     function areaDaCaixa(c, W, H){
       const r = Math.max(c.w, c.h) / 2 * (1 + CONFIG_FOTO.AMPLIACAO);
-      return {cx: (c.x + c.w / 2) / W, cy: (c.y + c.h / 2) / H, r: r / W, origem: 'auto'};
+      return {cx: (c.x + c.w / 2) / W, cy: (c.y + c.h / 2) / H, r: r / W, origem: 'auto', s: c.s, g: c.g};
     }
 
     /* Pixelização: reduz a área para poucos blocos e amplia sem suavização, recortada em círculo. */
@@ -1661,20 +1684,32 @@
       carimbar(ctx, w, h);
     }
 
+    /* Depuração (?depurar=1 no endereço): mostra, só na prévia, a grade (1, 2 ou 3) e a confiança de cada detecção. */
+    const DEPURAR = /[?&]depurar=1/.test(location.search);
     function desenharPrevia(){
       if(!estado || !estado.trabalho) return;
       const W = estado.trabalho.width, H = estado.trabalho.height;
       const largura = Math.min(W, Math.round((tela.clientWidth || 440) * (window.devicePixelRatio || 1)));
       tela.width = largura; tela.height = Math.round(H * largura / W);
       compor(tela);
+      if(DEPURAR){
+        const ctx = tela.getContext('2d'), fs = Math.max(12, Math.round(largura * 0.03));
+        ctx.font = `700 ${fs}px system-ui, sans-serif`; ctx.lineWidth = Math.max(2, largura / 300);
+        estado.areas.forEach(a => {
+          const cor = a.origem === 'manual' ? '#fff' : ({1: '#0f0', 2: '#ff0', 3: '#f0f', 4: '#0ff', 5: '#f80', 6: '#08f'}[a.g] || '#fff');
+          ctx.strokeStyle = cor; ctx.fillStyle = cor;
+          ctx.beginPath(); ctx.arc(a.cx * largura, a.cy * tela.height, a.r * largura, 0, Math.PI * 2); ctx.stroke();
+          if(a.origem === 'auto') ctx.fillText(`g${a.g} ${a.s.toFixed(2)}`, (a.cx - a.r) * largura, (a.cy - a.r) * tela.height - 4);
+        });
+      }
     }
 
     function atualizarStatus(){
       if(!estado) return;
       const st = $('#foto-status'), n = estado.areas.length;
       if(estado.processando) st.textContent = 'Procurando rostos na foto…';
-      else if(DETECTOR.situacao === 'indisponivel')
-        st.textContent = 'A detecção automática não carregou. Toque em cada rosto da foto para borrar.';
+      else if(['indisponivel', 'falhou', 'sem_webgl'].includes(DETECTOR.situacao))
+        st.textContent = 'A detecção automática não funcionou neste aparelho. Toque em cada rosto da foto para borrar.';
       else {
         const det = estado.rostosDetectados || 0;
         st.textContent = (det ? `${det} ${det === 1 ? 'rosto borrado' : 'rostos borrados'} automaticamente. ` : 'Nenhum rosto encontrado automaticamente. ')
@@ -1727,13 +1762,14 @@
 
       const detector = await DETECTOR.carregar();
       if(minha !== versao) return;
-      if(detector){
+      if(detector && DETECTOR.situacao === 'ok'){
         const t1 = performance.now();
         try {
-          const caixas = detectar(detector, base);
+          const caixas = await detectar(detector, base);
+          if(minha !== versao) return;
           estado.areas = caixas.map(c => areaDaCaixa(c, base.width, base.height)).concat(estado.areas);
           estado.rostosDetectados = caixas.length;
-        } catch(e){ console.warn('Falha na detecção de rostos:', e); estado.rostosDetectados = ''; }
+        } catch(e){ console.warn('Falha na detecção de rostos:', e); estado.rostosDetectados = ''; DETECTOR.falhou(e); }
         estado.detectorMs = Math.round(performance.now() - t1);
       }
       estado.processando = false;
@@ -1796,8 +1832,10 @@
         foto_formato: f.tipo || '', foto_bytes: f.bytes || '', foto_largura: f.largura || '', foto_altura: f.altura || '',
         foto_original_tipo: e.original.tipo, foto_original_bytes: e.original.bytes,
         foto_original_largura: e.original.largura, foto_original_altura: e.original.altura,
-        foto_processamento_ms: e.processamentoMs, detector_situacao: DETECTOR.situacao, detector_carga_ms: DETECTOR.cargaMs,
+        foto_processamento_ms: e.processamentoMs, detector_situacao: DETECTOR.situacao, detector_erro: DETECTOR.erro,
+        detector_carga_ms: DETECTOR.cargaMs, webgl: WEBGL,
         detector_ms: e.detectorMs, rostos_detectados: e.rostosDetectados,
+        rostos_por_grade: CONFIG_FOTO.GRADES.map(g => g + ':' + e.areas.filter(a => a.origem === 'auto' && a.g === g).length).join(' '),
         borroes_automaticos_removidos: e.autoRemovidos, borroes_manuais: e.manuais, borroes_finais: e.areas.length
       };
     }

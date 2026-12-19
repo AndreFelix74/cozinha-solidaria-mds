@@ -31,7 +31,7 @@ const COLUNAS = ['id', 'recebido_em', 'origem', 'cozinha_id', 'cozinha', 'usuari
   // Foto processada no celular (rostos borrados, carimbo, redução e compressão)
   'foto_formato', 'foto_bytes', 'foto_largura', 'foto_altura',
   'foto_original_tipo', 'foto_original_bytes', 'foto_original_largura', 'foto_original_altura',
-  'foto_processamento_ms', 'detector_situacao', 'detector_carga_ms', 'detector_ms', 'rostos_detectados',
+  'foto_processamento_ms', 'detector_situacao', 'detector_erro', 'webgl', 'detector_carga_ms', 'detector_ms', 'rostos_detectados', 'rostos_por_grade',
   'borroes_automaticos_removidos', 'borroes_manuais', 'borroes_finais',
   // Aparelho, sistema e conexão
   'aparelho_familia', 'aparelho_sistema', 'aparelho_sistema_versao', 'aparelho_modelo', 'navegador', 'user_agent',

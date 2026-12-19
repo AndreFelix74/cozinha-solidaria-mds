@@ -30,6 +30,10 @@
   14. Registros do dia por refeição, com o registro aberto num quadro.
   15. Dependência preparo <-> distribuição por dia + refeição, com atalho para registrar o que falta.
   16. Registros de teste salvos de verdade (neste navegador ou numa planilha, via Apps Script).
+  17. Rostos borrados no próprio celular: detecção automática (MediaPipe) e revisão manual obrigatória.
+  18. Carimbo com data, hora e localização gravado na foto e visível antes do envio.
+  19. Foto reduzida e comprimida no celular (WebP, ou JPEG no iPhone): envio mais leve em conexão fraca.
+  20. Dados do aparelho, do sistema e da conexão gravados com o registro, para entender as usuárias.
 -->
 <style>
   :root{
@@ -155,6 +159,19 @@
   .foto-acoes{display:flex;gap:10px;margin-top:10px}
   .com-foto label.seletor-foto{display:none} .com-foto .foto-escolhida{display:block}
   .campo-foto.invalido .seletor-foto{border-color:var(--erro);background:var(--erro-fundo)}
+  /* ---------- 17 e 18. Revisão dos rostos e carimbo ---------- */
+  .editor-foto{position:relative;border-radius:12px;overflow:hidden;background:#222;line-height:0}
+  .editor-foto canvas{width:100%;height:auto;display:block;cursor:crosshair;touch-action:manipulation}
+  .editor-foto .processando{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);
+    color:#fff;font-weight:700;line-height:1.3;text-align:center;padding:12px}
+  .campo-foto.processando .editor-foto .processando{display:flex}
+  .status-foto{font-size:14px;margin:8px 0 0;color:var(--texto)}
+  .aviso-foto{font-size:14px;margin:8px 0 0;padding:8px 10px;border-radius:10px;background:var(--aviso-fundo);color:#5a3700;border:1px solid #f3d38c}
+  .tamanho-borrao{display:flex;align-items:center;gap:10px;margin:10px 0 0;font-size:14px;color:var(--suave)}
+  .tamanho-borrao input{flex:1;accent-color:var(--roxo)}
+  .conferir-rostos{width:100%;margin-top:10px;border-color:var(--verde);color:var(--verde)}
+  .conferir-rostos[aria-pressed=true]{background:var(--verde);color:#fff}
+  .campo-foto.invalido .conferir-rostos{border-color:var(--erro);color:var(--erro)}
 
   .botao{font:inherit;font-weight:700;border-radius:12px;padding:10px 14px;cursor:pointer;border:2px solid var(--roxo);background:#fff;color:var(--roxo)}
   .botao.cheio{background:var(--roxo);color:#fff}
@@ -325,7 +342,18 @@
             <small>Mostre a atividade registrada</small>
           </label>
           <div class="foto-escolhida">
-            <img id="foto-previa" alt="Foto escolhida">
+            <div class="nota"><b>17</b> Os rostos são procurados e borrados no próprio celular; a foto original nunca sai do aparelho. A detecção erra, por isso a pessoa confere: tocar num rosto sem borrão cria um borrão; tocar num borrão o desfaz. O envio só é liberado depois de "Conferi os rostos". Nos testes, fotografe só a equipe ou quem consentiu: as fotos de teste ficam no Drive com acesso por link.</div>
+            <div class="nota"><b>18</b> O carimbo (data, hora, coordenadas, precisão e endereço) é gravado nos pixels e aparece já na prévia. Hoje o app aplica o carimbo sem mostrar. Ele é refeito se a localização mudar antes do envio.</div>
+            <div class="editor-foto">
+              <canvas id="foto-canvas" aria-label="Foto escolhida, com os rostos borrados e o carimbo. Toque num rosto para borrar ou num borrão para desfazer."></canvas>
+              <div class="processando" id="foto-processando">Preparando a foto…</div>
+            </div>
+            <p class="status-foto" id="foto-status" aria-live="polite"></p>
+            <p class="aviso-foto" id="foto-aviso" hidden></p>
+            <label class="tamanho-borrao">Tamanho do borrão ao tocar
+              <input type="range" id="foto-tamanho" min="3" max="20" step="1" value="7"></label>
+            <button type="button" class="botao conferir-rostos" id="foto-conferir" aria-pressed="false">Conferi os rostos</button>
+            <div class="nota"><b>19</b> A foto é reduzida para 1280 px no lado maior e comprimida em WebP (no iPhone, em JPEG, porque o Safari não gera WebP). O arquivo enviado fica muito menor que o original, o que ajuda em conexão fraca.</div>
             <div class="foto-acoes">
               <label class="botao" for="foto-input" style="text-align:center">Trocar foto</label>
               <button type="button" class="botao perigo" id="foto-remover">Remover</button>
@@ -1343,12 +1371,26 @@
       try { localStorage.setItem(CHAVE, JSON.stringify(lista)); return true; }
       catch(_) { lista.slice(0, -5).forEach(x => { x.foto_url = ''; }); try { localStorage.setItem(CHAVE, JSON.stringify(lista)); return true; } catch(__) { return false; } }
     }
+    const paraDataURL = (blob) => new Promise(resolve => {
+      if(!blob) return resolve(null);
+      const leitor = new FileReader(); leitor.onload = () => resolve(leitor.result); leitor.onerror = () => resolve(null); leitor.readAsDataURL(blob);
+    });
+    /* foto: Blob já processado (rostos borrados, carimbo, redução e compressão). No modo planilha vai como está, sem
+       recompressão. O tempo e o tamanho do envio (MUDANÇA 20) só se conhecem depois da resposta; vão numa segunda chamada. */
     async function registrar(registro, foto){
       registro = {...registro, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), recebido_em: new Date().toISOString(), origem: 'prototipo-A'};
       if(URL_APPS_SCRIPT){
-        const r = await fetch(URL_APPS_SCRIPT, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
-          body: JSON.stringify({acao:'registrar', registro, foto: await reduzir(foto, 1280, 0.8)})});
-        return r.json();
+        const corpo = JSON.stringify({acao:'registrar', registro, foto: await paraDataURL(foto)});
+        const t0 = performance.now();
+        const r = await fetch(URL_APPS_SCRIPT, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: corpo});
+        const resposta = await r.json();
+        const ms = Math.round(performance.now() - t0), bytes = new Blob([corpo]).size;
+        const envio = {upload_bytes: bytes, upload_ms: ms, upload_kbps: ms ? Math.round(bytes * 8 / ms) : ''};
+        if(resposta && resposta.ok){
+          fetch(URL_APPS_SCRIPT, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+            body: JSON.stringify({acao:'complementar', id: registro.id, campos: envio})}).catch(() => {});
+        }
+        return {...resposta, ...envio};
       }
       const lista = ler(); lista.push({...registro, foto_url: (await reduzir(foto, 480, 0.7)) || ''});
       return {ok: gravar(lista), id: registro.id};
@@ -1439,15 +1481,397 @@
   }
   $('#data').addEventListener('change', carregarDia);
 
-  /* ---------- Foto ---------- */
+  /* ---------- Foto (MUDANÇAS 6, 17, 18 e 19) ----------
+     A foto escolhida é processada no próprio navegador, nesta ordem:
+       1. decodifica respeitando a orientação e reduz para LADO_TRABALHO (detecção e edição);
+       2. procura rostos (MediaPipe Face Detector, BlazeFace de curto alcance), na foto inteira e em blocos 2x2 e 3x3
+          sobrepostos, para achar rostos pequenos; junta as detecções repetidas;
+       3. borra por pixelização, com a área ampliada; a pessoa confere, acrescenta e desfaz borrões tocando na foto;
+       4. no envio, aplica o carimbo (data, hora, coordenadas e endereço), reduz para LADO_FINAL e comprime.
+     A foto original nunca é enviada. */
+  const CONFIG_FOTO = {
+    LADO_TRABALHO: 1600,      // resolução usada na detecção e na edição
+    LADO_FINAL: 1280,         // lado maior do arquivo enviado
+    FORMATO: 'image/webp',    // trocar para 'image/jpeg' se o servidor de destino não aceitar WebP
+    QUALIDADE_WEBP: 0.75,
+    QUALIDADE_JPEG: 0.7,      // usada quando o navegador não gera WebP (Safari) ou quando FORMATO for JPEG
+    AMPLIACAO: 0.4,           // aumento da área borrada em torno de cada rosto detectado
+    CONFIANCA_MINIMA: 0.3,    // limiar baixo: borrar uma panela custa menos do que deixar passar um rosto
+    BLOCOS_POR_DIAMETRO: 7,   // pixelização: quantos blocos cabem no diâmetro do borrão (menos blocos = borrão mais forte)
+    GRADES: [1, 2, 3],        // detecção na foto inteira e em blocos 2x2 e 3x3
+    SOBREPOSICAO: 0.25,       // sobreposição entre blocos, para não cortar rostos na emenda
+    CARREGAR_DETECTOR_APOS_MS: 3000,   // começa a baixar o detector logo depois de abrir a página
+    MEDIAPIPE: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0',
+    /* Modelo copiado para o repositório; se faltar, usa o endereço oficial do Google. */
+    MODELOS: ['modelos/blaze_face_short_range.tflite',
+              'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/latest/blaze_face_short_range.tflite']
+  };
+
+  /* Detector carregado uma única vez, sob demanda. O WebAssembly do MediaPipe é grande (cerca de 14 MB sem compressão);
+     por isso a carga começa logo depois de abrir a página, enquanto a pessoa preenche o registro. */
+  const DETECTOR = (function(){
+    let promessa = null, situacao = 'nao_carregado', cargaMs = '';
+    function carregar(){
+      if(promessa) return promessa;
+      const t0 = performance.now(); situacao = 'carregando';
+      promessa = (async () => {
+        const mp = await import(CONFIG_FOTO.MEDIAPIPE + '/vision_bundle.mjs');
+        const arquivos = await mp.FilesetResolver.forVisionTasks(CONFIG_FOTO.MEDIAPIPE + '/wasm');
+        let erro = null;
+        for(const modelo of CONFIG_FOTO.MODELOS){
+          try {
+            const d = await mp.FaceDetector.createFromOptions(arquivos, {
+              baseOptions: {modelAssetPath: modelo, delegate: 'CPU'}, runningMode: 'IMAGE',
+              minDetectionConfidence: CONFIG_FOTO.CONFIANCA_MINIMA, minSuppressionThreshold: 0.3});
+            situacao = 'ok'; cargaMs = Math.round(performance.now() - t0);
+            return d;
+          } catch(e){ erro = e; }
+        }
+        throw erro || new Error('modelo indisponível');
+      })().catch(e => {
+        situacao = 'indisponivel'; cargaMs = Math.round(performance.now() - t0);
+        console.warn('Detector de rostos indisponível:', e);
+        return null;
+      });
+      return promessa;
+    }
+    return {carregar, get situacao(){ return situacao; }, get cargaMs(){ return cargaMs; }};
+  })();
+  setTimeout(() => DETECTOR.carregar(), CONFIG_FOTO.CARREGAR_DETECTOR_APOS_MS);
+
+  const FOTO = (function(){
+    const campo = $('#campo-foto'), tela = $('#foto-canvas');
+    let estado = null, versao = 0;
+
+    function estadoVazio(){
+      return {trabalho: null, areas: [], conferida: false, processando: false, escolhidaEm: null,
+              original: {tipo: '', bytes: '', largura: '', altura: ''}, final: null,
+              rostosDetectados: '', autoRemovidos: 0, manuais: 0, processamentoMs: '', detectorMs: ''};
+    }
+
+    async function decodificar(fonte){
+      const porImagem = async (url, liberar) => {
+        const img = new Image(); img.src = url; await img.decode();
+        return {el: img, w: img.naturalWidth, h: img.naturalHeight, fechar(){ if(liberar) URL.revokeObjectURL(url); }};
+      };
+      if(typeof fonte === 'string') return porImagem(fonte, false);
+      try {
+        const bmp = await createImageBitmap(fonte, {imageOrientation: 'from-image'});
+        return {el: bmp, w: bmp.width, h: bmp.height, fechar(){ bmp.close && bmp.close(); }};
+      } catch(_) {
+        return porImagem(URL.createObjectURL(fonte), true);   // navegadores antigos sem createImageBitmap com opções
+      }
+    }
+
+    /* Detecção na foto inteira e em blocos sobrepostos. O BlazeFace de curto alcance trabalha com 128x128 px:
+       sem os blocos, rostos pequenos (fila, salão) somem na redução. */
+    function detectar(detector, base){
+      const W = base.width, H = base.height, caixas = [];
+      const bloco = document.createElement('canvas'), g = bloco.getContext('2d');
+      for(const n of CONFIG_FOTO.GRADES){
+        const sobra = n === 1 ? 0 : CONFIG_FOTO.SOBREPOSICAO;
+        const bw = Math.min(W, Math.round(W / n * (1 + sobra))), bh = Math.min(H, Math.round(H / n * (1 + sobra)));
+        for(let i = 0; i < n; i++) for(let j = 0; j < n; j++){
+          const x0 = n === 1 ? 0 : Math.round((W - bw) * i / (n - 1));
+          const y0 = n === 1 ? 0 : Math.round((H - bh) * j / (n - 1));
+          bloco.width = bw; bloco.height = bh;
+          g.drawImage(base, x0, y0, bw, bh, 0, 0, bw, bh);
+          const r = detector.detect(bloco);
+          for(const d of (r && r.detections) || []){
+            const b = d.boundingBox; if(!b || b.width <= 0) continue;
+            caixas.push({x: x0 + b.originX, y: y0 + b.originY, w: b.width, h: b.height,
+                         s: d.categories && d.categories[0] ? d.categories[0].score : 0});
+          }
+        }
+      }
+      return juntar(caixas);
+    }
+    /* A mesma pessoa aparece em vários blocos: fica a detecção de maior confiança. */
+    function juntar(caixas){
+      caixas.sort((a, b) => b.s - a.s);
+      const finais = [];
+      for(const c of caixas){
+        const repetida = finais.some(f => {
+          const x1 = Math.max(f.x, c.x), y1 = Math.max(f.y, c.y);
+          const x2 = Math.min(f.x + f.w, c.x + c.w), y2 = Math.min(f.y + f.h, c.y + c.h);
+          const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+          return inter / Math.min(f.w * f.h, c.w * c.h) > 0.5;
+        });
+        if(!repetida) finais.push(c);
+      }
+      return finais;
+    }
+
+    /* Áreas em coordenadas relativas: cx e r em fração da largura, cy em fração da altura. */
+    function areaDaCaixa(c, W, H){
+      const r = Math.max(c.w, c.h) / 2 * (1 + CONFIG_FOTO.AMPLIACAO);
+      return {cx: (c.x + c.w / 2) / W, cy: (c.y + c.h / 2) / H, r: r / W, origem: 'auto'};
+    }
+
+    /* Pixelização: reduz a área para poucos blocos e amplia sem suavização, recortada em círculo. */
+    function pixelizar(ctx, w, h, a){
+      const R = a.r * w, cx = a.cx * w, cy = a.cy * h;
+      const n = Math.max(3, CONFIG_FOTO.BLOCOS_POR_DIAMETRO);
+      const x0 = Math.round(cx - R), y0 = Math.round(cy - R), lado = Math.max(2, Math.round(2 * R));
+      const pequeno = document.createElement('canvas'); pequeno.width = n; pequeno.height = n;
+      const gp = pequeno.getContext('2d'); gp.imageSmoothingEnabled = true;
+      gp.drawImage(ctx.canvas, x0, y0, lado, lado, 0, 0, n, n);
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(pequeno, 0, 0, n, n, x0, y0, lado, lado);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = true;
+    }
+
+    /* Carimbo (MUDANÇA 18): faixa escura no rodapé, com data e hora, coordenadas e precisão, e endereço. */
+    function linhasCarimbo(){
+      const q = estado.escolhidaEm || new Date();
+      const linhas = [q.toLocaleDateString('pt-BR') + ' ' + q.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})
+                      + (simulado ? '  [simulação]' : '')];
+      if(posicao){
+        linhas.push(`Lat ${posicao.lat.toFixed(5)}  Lon ${posicao.lng.toFixed(5)}  ±${Math.round(posicao.acc)} m`);
+        if(enderecoAtual) linhas.push(enderecoAtual);
+      } else linhas.push('Localização pendente');
+      return linhas;
+    }
+    function carimbar(ctx, w, h){
+      const linhas = linhasCarimbo();
+      const fs = Math.max(11, Math.round(w * 0.026)), pad = Math.round(fs * 0.6), alt = Math.round(fs * 1.3);
+      const faixa = linhas.length * alt + pad * 2 - Math.round(fs * 0.3);
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(0, h - faixa, w, faixa);
+      ctx.fillStyle = '#fff'; ctx.textBaseline = 'top';
+      ctx.font = `600 ${fs}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+      const max = w - pad * 2;
+      linhas.forEach((t, i) => {
+        let txt = t;
+        if(ctx.measureText(txt).width > max){ while(txt.length > 1 && ctx.measureText(txt + '…').width > max) txt = txt.slice(0, -1); txt += '…'; }
+        ctx.fillText(txt, pad, h - faixa + pad + i * alt);
+      });
+      ctx.restore();
+    }
+
+    /* Desenha a foto (com borrões e carimbo) num canvas do tamanho que ele já tem. */
+    function compor(destino){
+      const w = destino.width, h = destino.height, ctx = destino.getContext('2d');
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(estado.trabalho, 0, 0, w, h);
+      estado.areas.forEach(a => pixelizar(ctx, w, h, a));
+      carimbar(ctx, w, h);
+    }
+
+    function desenharPrevia(){
+      if(!estado || !estado.trabalho) return;
+      const W = estado.trabalho.width, H = estado.trabalho.height;
+      const largura = Math.min(W, Math.round((tela.clientWidth || 440) * (window.devicePixelRatio || 1)));
+      tela.width = largura; tela.height = Math.round(H * largura / W);
+      compor(tela);
+    }
+
+    function atualizarStatus(){
+      if(!estado) return;
+      const st = $('#foto-status'), n = estado.areas.length;
+      if(estado.processando) st.textContent = 'Procurando rostos na foto…';
+      else if(DETECTOR.situacao === 'indisponivel')
+        st.textContent = 'A detecção automática não carregou. Toque em cada rosto da foto para borrar.';
+      else {
+        const det = estado.rostosDetectados || 0;
+        st.textContent = (det ? `${det} ${det === 1 ? 'rosto borrado' : 'rostos borrados'} automaticamente. ` : 'Nenhum rosto encontrado automaticamente. ')
+          + 'Toque num rosto que ficou sem borrão para borrar; toque num borrão para desfazer.'
+          + (n !== det ? ` Borrões na foto: ${n}.` : '');
+      }
+      const b = $('#foto-conferir');
+      b.setAttribute('aria-pressed', estado.conferida);
+      b.textContent = estado.conferida ? 'Rostos conferidos' : 'Conferi os rostos';
+      b.disabled = estado.processando;
+      atualizarAviso();
+    }
+    /* Na distribuição, a foto deve mostrar as pessoas atendidas: sem nenhum borrão, avisa (não bloqueia). */
+    function atualizarAviso(){
+      const av = $('#foto-aviso');
+      const mostrar = !!(estado && estado.trabalho && !estado.processando && estado.areas.length === 0 && reg.atividade === 'Distribuição');
+      av.hidden = !mostrar;
+      if(mostrar) av.textContent = 'A foto da distribuição deve mostrar as pessoas atendidas. Nenhum rosto foi marcado: confira se é a foto certa. Pessoas de costas não precisam de borrão.';
+    }
+
+    async function carregar(fonte){
+      const minha = ++versao, t0 = performance.now();
+      estado = estadoVazio();
+      estado.processando = true;
+      estado.original.tipo = typeof fonte === 'string' ? 'exemplo' : (fonte.type || '');
+      estado.original.bytes = typeof fonte === 'string' ? '' : fonte.size;
+      campo.classList.add('com-foto', 'processando'); campo.classList.remove('invalido');
+      atualizarStatus(); setTimeout(atualizarResumo, 0);
+      let img;
+      try { img = await decodificar(fonte); }
+      catch(e){
+        if(minha !== versao) return;
+        removerFoto();
+        $('#foto-status').textContent = '';
+        alertaFoto('Não foi possível abrir essa foto. Tente outra.');
+        return;
+      }
+      if(minha !== versao){ img.fechar(); return; }
+      estado.original.largura = img.w; estado.original.altura = img.h;
+      const k = Math.min(1, CONFIG_FOTO.LADO_TRABALHO / Math.max(img.w, img.h));
+      const base = document.createElement('canvas');
+      base.width = Math.round(img.w * k); base.height = Math.round(img.h * k);
+      const g = base.getContext('2d'); g.imageSmoothingQuality = 'high';
+      g.fillStyle = '#fff'; g.fillRect(0, 0, base.width, base.height);
+      g.drawImage(img.el, 0, 0, base.width, base.height);
+      img.fechar();
+      estado.trabalho = base; estado.escolhidaEm = new Date();
+      campo.classList.remove('processando');
+      desenharPrevia(); atualizarStatus();
+
+      const detector = await DETECTOR.carregar();
+      if(minha !== versao) return;
+      if(detector){
+        const t1 = performance.now();
+        try {
+          const caixas = detectar(detector, base);
+          estado.areas = caixas.map(c => areaDaCaixa(c, base.width, base.height)).concat(estado.areas);
+          estado.rostosDetectados = caixas.length;
+        } catch(e){ console.warn('Falha na detecção de rostos:', e); estado.rostosDetectados = ''; }
+        estado.detectorMs = Math.round(performance.now() - t1);
+      }
+      estado.processando = false;
+      estado.processamentoMs = Math.round(performance.now() - t0);
+      desenharPrevia(); atualizarStatus(); setTimeout(atualizarResumo, 0);
+    }
+    function alertaFoto(texto){ const av = $('#foto-aviso'); av.hidden = false; av.textContent = texto; }
+
+    /* Toque na prévia: desfaz o borrão tocado ou cria um novo, do tamanho escolhido. */
+    tela.addEventListener('click', e => {
+      if(!estado || !estado.trabalho) return;
+      const caixa = tela.getBoundingClientRect();
+      const nx = (e.clientX - caixa.left) / caixa.width, ny = (e.clientY - caixa.top) / caixa.height;
+      const px = nx * caixa.width, py = ny * caixa.height;
+      let alvo = -1, menor = Infinity;
+      estado.areas.forEach((a, i) => {
+        const d = Math.hypot(a.cx * caixa.width - px, a.cy * caixa.height - py);
+        if(d <= a.r * caixa.width && d < menor){ menor = d; alvo = i; }
+      });
+      if(alvo >= 0){
+        const [a] = estado.areas.splice(alvo, 1);
+        if(a.origem === 'auto') estado.autoRemovidos++; else estado.manuais--;
+      } else {
+        estado.areas.push({cx: nx, cy: ny, r: Number($('#foto-tamanho').value) / 100 / 2, origem: 'manual'});
+        estado.manuais++;
+      }
+      estado.conferida = false;
+      desenharPrevia(); atualizarStatus();
+    });
+    $('#foto-conferir').addEventListener('click', () => {
+      if(!estado || estado.processando) return;
+      estado.conferida = !estado.conferida;
+      if(estado.conferida) campo.classList.remove('invalido');
+      atualizarStatus();
+    });
+    window.addEventListener('resize', () => desenharPrevia());
+
+    function paraBlob(canvas, tipo, qualidade){
+      return new Promise(resolve => canvas.toBlob(resolve, tipo, qualidade));
+    }
+    /* Arquivo enviado: carimbo com a localização do momento, redução e compressão. O Safari não gera WebP pelo canvas
+       (devolve PNG); nesse caso, refaz em JPEG. */
+    async function gerarFinal(){
+      if(!estado || !estado.trabalho) return null;
+      const W = estado.trabalho.width, H = estado.trabalho.height;
+      const k = Math.min(1, CONFIG_FOTO.LADO_FINAL / Math.max(W, H));
+      const c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
+      compor(c);
+      const webp = CONFIG_FOTO.FORMATO === 'image/webp';
+      let blob = await paraBlob(c, CONFIG_FOTO.FORMATO, webp ? CONFIG_FOTO.QUALIDADE_WEBP : CONFIG_FOTO.QUALIDADE_JPEG);
+      if(!blob || blob.type !== CONFIG_FOTO.FORMATO) blob = await paraBlob(c, 'image/jpeg', CONFIG_FOTO.QUALIDADE_JPEG);
+      if(!blob) return null;
+      estado.final = {tipo: blob.type, bytes: blob.size, largura: c.width, altura: c.height};
+      return blob;
+    }
+
+    function telemetria(){
+      const e = estado || estadoVazio(), f = e.final || {};
+      return {
+        foto_formato: f.tipo || '', foto_bytes: f.bytes || '', foto_largura: f.largura || '', foto_altura: f.altura || '',
+        foto_original_tipo: e.original.tipo, foto_original_bytes: e.original.bytes,
+        foto_original_largura: e.original.largura, foto_original_altura: e.original.altura,
+        foto_processamento_ms: e.processamentoMs, detector_situacao: DETECTOR.situacao, detector_carga_ms: DETECTOR.cargaMs,
+        detector_ms: e.detectorMs, rostos_detectados: e.rostosDetectados,
+        borroes_automaticos_removidos: e.autoRemovidos, borroes_manuais: e.manuais, borroes_finais: e.areas.length
+      };
+    }
+
+    function remover(){
+      versao++; estado = null;
+      $('#foto-input').value = '';
+      tela.width = 0; tela.height = 0;
+      $('#foto-status').textContent = ''; $('#foto-aviso').hidden = true;
+      campo.classList.remove('com-foto', 'processando');
+    }
+
+    return {
+      carregar, gerarFinal, telemetria, remover, atualizarAviso,
+      atualizarCarimbo(){ if(estado && estado.trabalho) desenharPrevia(); },
+      conferida(){ return !!(estado && estado.conferida && !estado.processando); },
+      processando(){ return !!(estado && estado.processando); }
+    };
+  })();
   const campoFoto = $('#campo-foto');
-  let fotoAtual = null;   // arquivo escolhido (ou endereço da foto de exemplo), enviado com o registro
-  function mostrarFoto(url, arquivo){ fotoAtual = arquivo || url; $('#foto-previa').src = url; campoFoto.classList.add('com-foto'); campoFoto.classList.remove('invalido'); setTimeout(atualizarResumo,0); }
-  function removerFoto(){ fotoAtual = null; $('#foto-input').value=''; $('#foto-previa').removeAttribute('src'); campoFoto.classList.remove('com-foto'); }
-  $('#foto-input').addEventListener('change', e => { const f = e.target.files[0]; if(f) mostrarFoto(URL.createObjectURL(f), f); });
+  function removerFoto(){ FOTO.remover(); }
+  $('#foto-input').addEventListener('change', e => { const f = e.target.files[0]; if(f) FOTO.carregar(f); });
   $('#foto-remover').addEventListener('click', removerFoto);
+
+  /* ---------- Aparelho, sistema e conexão (MUDANÇA 20) ----------
+     Todo navegador informa a família (iPhone, iPad, Android) e a versão do sistema pelo userAgent. Marca e modelo do
+     Android só vêm pelo userAgentData (Chrome, Samsung Internet, Edge), porque o Chrome congela o modelo no userAgent.
+     O modelo do iPhone nunca é informado; tela e densidade de pixels ajudam a estimá-lo depois. */
+  const APARELHO = (function(){
+    const ua = navigator.userAgent || '';
+    const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    let familia = 'Outro', sistema = '', versaoSis = '';
+    if(/iPhone|iPod/.test(ua)){ familia = 'iPhone'; sistema = 'iOS'; }
+    else if(ipad){ familia = 'iPad'; sistema = 'iPadOS'; }
+    else if(/Android/.test(ua)){ familia = 'Android'; sistema = 'Android'; }
+    else if(/Windows/.test(ua)){ familia = 'Computador'; sistema = 'Windows'; }
+    else if(/Macintosh/.test(ua)){ familia = 'Computador'; sistema = 'macOS'; }
+    else if(/Linux|CrOS/.test(ua)){ familia = 'Computador'; sistema = /CrOS/.test(ua) ? 'ChromeOS' : 'Linux'; }
+    const mIos = ua.match(/OS (\d+)[_.](\d+)(?:[_.](\d+))?/), mAnd = ua.match(/Android (\d+(?:\.\d+)*)/), mVer = ua.match(/Version\/(\d+(?:\.\d+)*)/);
+    if(sistema === 'iOS' || sistema === 'iPadOS') versaoSis = mIos ? [mIos[1], mIos[2], mIos[3]].filter(Boolean).join('.') : (mVer ? mVer[1] : '');
+    else if(sistema === 'Android' && mAnd) versaoSis = mAnd[1];
+    const navegadorUA = /SamsungBrowser\/(\S+)/.test(ua) ? 'Samsung Internet ' + RegExp.$1
+      : /EdgA?\/(\S+)/.test(ua) ? 'Edge ' + RegExp.$1
+      : /CriOS\/(\S+)/.test(ua) ? 'Chrome (iOS) ' + RegExp.$1
+      : /FxiOS\/(\S+)/.test(ua) ? 'Firefox (iOS) ' + RegExp.$1
+      : /Firefox\/(\S+)/.test(ua) ? 'Firefox ' + RegExp.$1
+      : /Chrome\/(\S+)/.test(ua) ? 'Chrome ' + RegExp.$1
+      : /Safari\//.test(ua) ? 'Safari ' + (mVer ? mVer[1] : '') : '';
+    const dados = {user_agent: ua, aparelho_familia: familia, aparelho_sistema: sistema, aparelho_sistema_versao: versaoSis,
+                   aparelho_modelo: '', navegador: navegadorUA};
+    const uad = navigator.userAgentData;
+    if(uad && uad.getHighEntropyValues){
+      uad.getHighEntropyValues(['model', 'platform', 'platformVersion', 'fullVersionList']).then(v => {
+        if(v.model) dados.aparelho_modelo = v.model;
+        if(v.platformVersion && (sistema === 'Android' || sistema === 'ChromeOS')) dados.aparelho_sistema_versao = v.platformVersion;
+        const marca = (v.fullVersionList || []).find(b => !/Not.?A.?Brand|Chromium/i.test(b.brand));
+        if(marca) dados.navegador = marca.brand + ' ' + marca.version;
+      }).catch(() => {});
+    }
+    function coletar(){
+      const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection || {};
+      const v = (x) => x == null ? '' : x;
+      return {...dados,
+        tela_largura: screen.width, tela_altura: screen.height, pixel_ratio: window.devicePixelRatio || '',
+        memoria_gb: v(navigator.deviceMemory), nucleos: v(navigator.hardwareConcurrency),
+        conexao_tipo: v(c.effectiveType), conexao_downlink_mbps: v(c.downlink), conexao_rtt_ms: v(c.rtt),
+        conexao_economia_dados: v(c.saveData), online: navigator.onLine,
+        gps_tempo_ms: posicao && posicao.ms != null ? Math.round(posicao.ms) : ''};
+    }
+    return {coletar};
+  })();
+
   const fotoExemplo = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260"><rect width="400" height="260" fill="#e9dcc9"/>' +
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="780" viewBox="0 0 400 260"><rect width="400" height="260" fill="#e9dcc9"/>' +
     '<ellipse cx="200" cy="150" rx="150" ry="80" fill="#fff"/><ellipse cx="200" cy="150" rx="120" ry="60" fill="#c9784a"/>' +
     '<circle cx="160" cy="140" r="18" fill="#8b4a2b"/><circle cx="230" cy="160" r="22" fill="#8b4a2b"/><circle cx="200" cy="125" r="14" fill="#a85a35"/>' +
     '<text x="200" y="245" font-family="sans-serif" font-size="16" text-anchor="middle" fill="#6b6270">foto de exemplo</text></svg>');
@@ -1513,7 +1937,7 @@
 
   /* ---- Endereço (Nominatim/OpenStreetMap). Em produção, usar um serviço próprio:
          o Nominatim público aceita no máximo 1 consulta por segundo. ---- */
-  let ultimoEndereco = '';
+  let ultimoEndereco = '', enderecoAtual = '';   // enderecoAtual: usado no carimbo da foto (MUDANÇA 18)
   async function buscarEndereco(lat, lng){
     const chave = lat.toFixed(4) + ',' + lng.toFixed(4);
     if(chave === ultimoEndereco) return;
@@ -1525,9 +1949,13 @@
       const uf = (a['ISO3166-2-lvl4'] || '').replace('BR-', '');
       const partes = [a.road, a.house_number, a.suburb || a.neighbourhood || a.quarter, a.city || a.town || a.village || a.municipality, uf || a.state];
       const unicas = partes.filter((p, i) => p && partes.indexOf(p) === i);   // tira repetições ("SQS 405 - SQS 405")
-      if(chave === ultimoEndereco) $('#d-endereco').textContent = unicas.join(', ') || 'sem endereço para este ponto';
+      if(chave === ultimoEndereco){
+        enderecoAtual = unicas.join(', ');
+        $('#d-endereco').textContent = enderecoAtual || 'sem endereço para este ponto';
+        FOTO.atualizarCarimbo();
+      }
     }catch(e){
-      if(chave === ultimoEndereco) $('#d-endereco').textContent = lat.toFixed(5) + ', ' + lng.toFixed(5);
+      if(chave === ultimoEndereco){ enderecoAtual = ''; $('#d-endereco').textContent = lat.toFixed(5) + ', ' + lng.toFixed(5); }
     }
   }
 
@@ -1575,8 +2003,9 @@
     $('#d-distancia').textContent = posicao ? fmtDist(distancia([posicao.lat, posicao.lng], c.pos)) + ' (limite: ' + fmtDist(CONFIG.RAIO_COZINHA_M) + ')' : '—';
     $('#d-tempo').textContent = posicao && posicao.ms != null ? (posicao.ms/1000).toFixed(1).replace('.', ',') + ' s' : (ultimoErro ? 'erro ' + ultimoErro : '—');
     $('#d-origem').textContent = simulado ? 'simulação' : (posicao ? 'GPS do aparelho' : '—');
-    if(!posicao) $('#d-endereco').textContent = '—';
+    if(!posicao){ $('#d-endereco').textContent = '—'; enderecoAtual = ''; }
     desenharMapa();
+    FOTO.atualizarCarimbo();
     document.querySelectorAll('#sim-local .chip').forEach(ch => ch.setAttribute('aria-pressed', simulado && ch.dataset.estado === nome));
     if(typeof atualizarResumo === 'function') atualizarResumo();
   }
@@ -1659,10 +2088,10 @@
   $('#abrir-simulador').addEventListener('click', () => abrir('#simulador'));
   $('#sim-local').addEventListener('click', e => { const c = e.target.closest('.chip'); if(c) simular(c.dataset.estado); });
   $('#sim-real').addEventListener('click', () => { fechar($('#simulador')); capturar(true); });
-  $('#sim-foto').addEventListener('click', () => mostrarFoto(fotoExemplo));
+  $('#sim-foto').addEventListener('click', () => FOTO.carregar(fotoExemplo));
   $('#sim-sem-foto').addEventListener('click', removerFoto);
   $('#sim-vazio').addEventListener('click', () => { novoRegistro(); });
-  $('#sim-preenchido').addEventListener('click', () => { escolherAtividade('Preparo', 'Almoço'); reg.prato = 'Acém bovino (Kg)'; campos.quantidade = '10'; campos.cardapio = 'Arroz, feijão, acém bovino e salada'; desenharArea(); mostrarFoto(fotoExemplo); simular('ok'); limparErros(); });
+  $('#sim-preenchido').addEventListener('click', () => { escolherAtividade('Preparo', 'Almoço'); reg.prato = 'Acém bovino (Kg)'; campos.quantidade = '10'; campos.cardapio = 'Arroz, feijão, acém bovino e salada'; desenharArea(); FOTO.carregar(fotoExemplo); simular('ok'); limparErros(); });
 
   /* ---------- Notas ---------- */
   $('#alternar-notas').addEventListener('click', e => {
@@ -1705,11 +2134,14 @@
       L.push(['Ocorrência', r.item, r.tipo ? '#campo-item' : '#campo-tipo', 'Escolher']);
       if(campos.descricao.trim()) L.push(['Descrição', campos.descricao.trim(), '#campo-descricao', '']);
     }
-    L.push(['Foto', campoFoto.classList.contains('com-foto') ? 'Anexada' : '', '#campo-foto', 'Adicionar']);
+    const temFoto = campoFoto.classList.contains('com-foto');
+    L.push(['Foto', temFoto && FOTO.conferida() ? 'Anexada, rostos conferidos' : '', '#campo-foto',
+      !temFoto ? 'Adicionar' : (FOTO.processando() ? 'Preparando…' : 'Conferir os rostos')]);
     L.push(['Localização', estadoLocal === 'ok' ? local : '', '#mapa-detalhe', local]);
     return L;
   }
   function atualizarResumo(){
+    FOTO.atualizarAviso();
     $('#resumo').innerHTML = linhasResumo().map(([rot, val, alvo, falta, okForcado]) => {
       const ok = okForcado === undefined ? !!val : okForcado;
       const valor = ok ? val : falta;
@@ -1759,6 +2191,8 @@
       else if(!r.item) marcarErro('campo-item', 'Escolha uma opção');
     }
     if(!campoFoto.classList.contains('com-foto')) marcarErro('campo-foto', 'Adicione a foto da atividade');
+    else if(FOTO.processando()) marcarErro('campo-foto', 'Aguarde a foto ficar pronta');
+    else if(!FOTO.conferida()) marcarErro('campo-foto', 'Confira os rostos borrados na foto e toque em "Conferi os rostos"');
     return erros;
   }
 
@@ -1786,7 +2220,16 @@
       b.disabled = false; b.textContent = 'Enviar';
       if(!ok){ $('#msg-local').scrollIntoView({block:'center'}); return; }
     }
-    b.disabled = true; b.textContent = 'Enviando…';
+    b.disabled = true; b.textContent = 'Preparando a foto…';
+    let fotoFinal = null;
+    try { fotoFinal = await FOTO.gerarFinal(); } catch(e) { fotoFinal = null; }
+    if(!fotoFinal){
+      b.disabled = false; b.textContent = 'Enviar';
+      $('#lista-erros').innerHTML = '<li><a href="#campo-foto">Não foi possível preparar a foto. Escolha a foto de novo.</a></li>';
+      $('#resumo-erros').classList.add('visivel'); $('#resumo-erros').scrollIntoView({block:'center'});
+      return;
+    }
+    b.textContent = 'Enviando…';
     const r = reg, cam = caminho(), f = fraseDoCaminho(cam);
     const [dia, hora] = $('#data').value.split('T');
     const registro = {
@@ -1799,10 +2242,11 @@
       unidade: r.atividade === 'Preparo' ? (unidadeDe(r.prato) || 'kg') : (r.atividade === 'Distribuição' ? 'refeições' : (r.atividade === 'Recebimento PAA' ? 'kg' : '')),
       cardapio: campos.cardapio.trim(), local_distribuicao: r.local || '', outros_locais: campos.outros.trim(),
       descricao: campos.descricao.trim(),
-      latitude: posicao ? posicao.lat : '', longitude: posicao ? posicao.lng : '', precisao_m: posicao ? Math.round(posicao.acc) : ''
+      latitude: posicao ? posicao.lat : '', longitude: posicao ? posicao.lng : '', precisao_m: posicao ? Math.round(posicao.acc) : '',
+      ...FOTO.telemetria(), ...APARELHO.coletar()   // MUDANÇAS 17 a 20
     };
     let resultado;
-    try { resultado = await REGISTROS.registrar(registro, fotoAtual); } catch(e) { resultado = {ok:false, erro:e.message}; }
+    try { resultado = await REGISTROS.registrar(registro, fotoFinal); } catch(e) { resultado = {ok:false, erro:e.message}; }
     b.disabled = false; b.textContent = 'Enviar';
     if(!resultado || !resultado.ok){
       $('#lista-erros').innerHTML = `<li>Não foi possível salvar o registro de teste${resultado && resultado.erro ? ' (' + esc(resultado.erro) + ')' : ''}. Tente de novo.</li>`;
